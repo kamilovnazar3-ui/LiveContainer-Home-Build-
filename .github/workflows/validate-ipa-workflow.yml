@@ -1,0 +1,24 @@
+name: Validate IPA workflow YAML
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build-ipa.yml
+      - .github/workflows/validate-ipa-workflow.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Parse workflow YAML
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate YAML syntax
+        run: |
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-ipa.yml"); puts "YAML syntax is valid"'
