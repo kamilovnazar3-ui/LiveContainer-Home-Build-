@@ -41,6 +41,22 @@ jobs:
           path: source
           submodules: recursive
 
+      - name: Overlay Home v35 source snapshot
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            -o home-v35.zip \
+            'https://github.com/kamilovnazar3-ui/LiveContainer-Home-Build-/releases/download/home-v35/LiveContainer-Home-v35-source-patch.zip'
+          shasum -a 256 home-v35.zip
+          unzip -q home-v35.zip -d home-v35
+          PATCH_ROOT="home-v35/LiveContainer-nightly"
+          test -f "$PATCH_ROOT/LiveContainer.xcodeproj/project.pbxproj"
+          test -f "$PATCH_ROOT/.github/build_github.sh"
+          rsync -a --delete --exclude='.git/' --exclude='Dependencies/' "$PATCH_ROOT/" source/
+          echo "Home v35 source overlay applied."
+          test -f source/LiveContainer.xcodeproj/project.pbxproj
+          test -f source/.github/build_github.sh
+
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
