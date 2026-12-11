@@ -53,6 +53,16 @@ jobs:
           test -f "$PATCH_ROOT/LiveContainer.xcodeproj/project.pbxproj"
           test -f "$PATCH_ROOT/.github/build_github.sh"
           rsync -a --delete --exclude='.git/' --exclude='.gitmodules' --exclude='Dependencies/' --exclude='litehook/' "$PATCH_ROOT/" source/
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("source/LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift")
+          s = p.read_text()
+          fixed = s.replace(r'\\.isKeyWindow', r'\.isKeyWindow')
+          if fixed == s:
+              raise SystemExit("Expected doubled-backslash key path not found; refusing silent patch")
+          p.write_text(fixed)
+          print("Fixed escaped Swift key path in MultitaskDockView.swift")
+          PY
           echo "Home v35 source overlay applied."
           test -f source/LiveContainer.xcodeproj/project.pbxproj
           test -f source/.github/build_github.sh
