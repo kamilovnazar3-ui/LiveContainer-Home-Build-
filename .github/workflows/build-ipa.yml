@@ -115,8 +115,8 @@ jobs:
               reloadJITHistory()
           }''', 1)
           ss = ss.replace('''        .onAppear(perform: reloadJITHistory)
-      }
-  }''', '''      }
+                }
+            }''', '''      }
   }''', 1)
           settings.write_text(ss)
           print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
