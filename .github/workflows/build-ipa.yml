@@ -84,19 +84,29 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          SWIFT_FILES=$(find . -path './.git' -prune -o -type f -name '*.swift' -print)
-          echo "Swift files found: $(printf '%s\\n' "$SWIFT_FILES" | grep -c . || true)"
-          echo "=== Missing preference identifiers ==="
-          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -C 12 -E 'favoriteBundleIDs|appOrder|foldersData' || true
-          echo "=== Slider type-check expression ==="
-          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -C 18 -F 'Slider(value: $iconScale' || true
-          echo "=== JIT history onAppear expression ==="
-          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -C 22 -F 'onAppear(perform: reloadJITHistory)' || true
-          echo "=== Definitions and related declarations ==="
-          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -E 'var (favoriteBundleIDs|appOrder|foldersData)|func reloadJITHistory|iconScale' || true
-          echo "=== Relevant preference storage declarations ==="
-          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -E 'AppStorage|UserDefaults|favorite|folder|appOrder' | head -250 || true
-          echo "Diagnostics complete; compilation intentionally paused until source fixes are prepared."
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = list(Path(".").rglob("*.swift"))
+          def show(label, pattern, before=12, after=18):
+              print(f"\\n===== {label} =====", flush=True)
+              found = 0
+              for path in files:
+                  lines = path.read_text(errors="replace").splitlines()
+                  for i, line in enumerate(lines):
+                      if re.search(pattern, line):
+                          found += 1
+                          lo, hi = max(0, i-before), min(len(lines), i+after+1)
+                          print(f"\\n--- {path}:{i+1} ---", flush=True)
+                          for n in range(lo, hi):
+                              print(f"{n+1:4}: {lines[n]}", flush=True)
+              if not found: print("NO MATCHES", flush=True)
+          show("all references to missing home preferences", r"favoriteBundleIDs|appOrder|foldersData", 8, 10)
+          show("icon scale and Slider context", r"Slider\\(value: \\$iconScale|iconScale", 12, 16)
+          show("JIT history declarations and call sites", r"reloadJITHistory|onAppear", 10, 14)
+          show("availability annotations and ShareLink", r"@available|ShareLink|navigationLink", 5, 8)
+          PY
+          echo "Diagnostics complete; compilation remains paused."
       - name: Stop after diagnostics (temporary)
         if: always()
         run: echo 'Diagnostic-only run; no IPA compilation in this pass.'
