@@ -195,14 +195,6 @@ jobs:
           export archive_path="$ARCHIVE_PATH"
           sh .github/build_github.sh
 
-      - name: Package LiveContainer-only IPA
-        working-directory: source
-        run: |
-          set -euo pipefail
-          mkdir -p Payload
-          cp -R "$ARCHIVE_PATH.xcarchive/Products/Applications/LiveContainer.app" Payload/
-          zip -r "LiveContainer.ipa" Payload -x '._*' '.DS_Store' '__MACOSX'
-
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
