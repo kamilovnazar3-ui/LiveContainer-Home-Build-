@@ -1,6 +1,8 @@
 name: Build LiveContainer IPA
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       source_ref:
@@ -37,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: LiveContainer/LiveContainer
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ inputs.source_ref || 'main' }}
           path: source
           submodules: recursive
 
@@ -116,7 +118,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO | xcbeautify
 
       - name: Package IPA
-        if: inputs.build_sidestore
+        if: ${{ inputs.build_sidestore != false }}
         working-directory: source
         run: |
           set -euo pipefail
@@ -125,7 +127,7 @@ jobs:
           sh .github/build_github.sh
 
       - name: Package LiveContainer-only IPA
-        if: ${{ !inputs.build_sidestore }}
+        if: ${{ inputs.build_sidestore == false }}
         working-directory: source
         run: |
           set -euo pipefail
