@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipa-build-${{ github.ref }}
+  group: 'ipa-build-${{ github.ref }}'
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: LiveContainer/LiveContainer
-          ref: ${{ inputs.source_ref || 'main' }}
+          ref: "${{ inputs.source_ref || 'main' }}"
           path: source
           submodules: recursive
 
@@ -209,7 +209,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Build-Diagnostics-${{ github.run_number }}
+          name: 'Build-Diagnostics-${{ github.run_number }}'
           path: |
             overlay.log
             source/build-xcodebuild.log
@@ -219,7 +219,7 @@ jobs:
       - name: Upload IPA artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LiveContainer-IPA-${{ github.run_number }}
+          name: 'LiveContainer-IPA-${{ github.run_number }}'
           path: |
             source/LiveContainer.ipa
             source/LiveContainer+SideStore.ipa
