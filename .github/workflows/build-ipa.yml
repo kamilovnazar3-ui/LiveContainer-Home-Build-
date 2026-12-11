@@ -137,7 +137,6 @@ jobs:
 
       - name: Package IPA
         if: false
-        if: ${{ inputs.build_sidestore != false }}
         working-directory: source
         run: |
           set -euo pipefail
@@ -147,7 +146,6 @@ jobs:
 
       - name: Package LiveContainer-only IPA
         if: false
-        if: ${{ inputs.build_sidestore == false }}
         working-directory: source
         run: |
           set -euo pipefail
