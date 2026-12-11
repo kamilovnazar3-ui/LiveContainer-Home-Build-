@@ -62,6 +62,17 @@ jobs:
               raise SystemExit("Expected doubled-backslash key path not found; refusing silent patch")
           p.write_text(fixed)
           print("Fixed escaped Swift key path in MultitaskDockView.swift")
+
+          # Swift requires explicit self for this captured property reference.
+          patched = 0
+          for swift_file in Path("source").rglob("*.swift"):
+              text = swift_file.read_text()
+              updated = text.replace("homePresentationController = home", "self.homePresentationController = home")
+              if updated != text:
+                  swift_file.write_text(updated)
+                  patched += 1
+                  print(f"Added explicit self in {swift_file}")
+          print(f"Explicit-self fixes applied: {patched}")
           PY
           echo "Home v35 source overlay applied."
           test -f source/LiveContainer.xcodeproj/project.pbxproj
