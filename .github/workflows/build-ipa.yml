@@ -100,6 +100,8 @@ jobs:
             -sdk iphoneos \
             -configuration Release \
             -destination 'generic/platform=iOS' \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            SWIFT_VERSION=5.0 \
             CODE_SIGNING_ALLOWED=NO | xcbeautify
 
       - name: Package IPA
