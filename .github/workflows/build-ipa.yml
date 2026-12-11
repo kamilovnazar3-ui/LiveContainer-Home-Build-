@@ -104,21 +104,17 @@ jobs:
                           }''', 'Slider(value: $cornerRadius, in: 8...30)')
           home.write_text(hs)
 
-          # reloadJITHistory was accidentally appended to the async server-check
-          # function instead of the view modifier chain. Move it into onAppear.
+          # Keep the history refresh inside the settings view's existing SwiftUI
+          # onAppear closure, and remove the stray modifier after the async method.
           settings = Path("source/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift")
           ss = settings.read_text()
-          ss = ss.replace('''        .onAppear {
-              hostJITStatus = LCHostJITProbe.status()
-          }''', '''        .onAppear {
-              hostJITStatus = LCHostJITProbe.status()
-              reloadJITHistory()
-          }''', 1)
-          # Remove the stray modifier that was attached after the async function's catch block.
-          # Remove any misplaced standalone modifier; the history refresh is
-          # already attached to the settings view's existing onAppear closure.
+          marker = "hostJITStatus = LCHostJITProbe.status()"
+          if marker not in ss:
+              raise SystemExit("Settings onAppear marker not found")
+          if "reloadJITHistory()" not in ss[ss.index(marker):ss.index(marker) + 180]:
+              ss = ss.replace(marker, marker + "\n            reloadJITHistory()", 1)
           import re
-          ss, removed = re.subn(r"^\\s*\\.onAppear\\(perform: reloadJITHistory\\)\\s*$", "", ss, flags=re.M)
+          ss, removed = re.subn(r"(?m)^[ \t]*\.onAppear\(perform: reloadJITHistory\)[ \t]*\n", "", ss)
           print(f"Removed misplaced reloadJITHistory modifiers: {removed}")
           settings.write_text(ss)
           print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
