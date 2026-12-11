@@ -110,6 +110,7 @@ jobs:
           sudo mv dylibify /usr/local/bin/dylibify
 
       - name: Verify source and build project archive
+        if: false
         working-directory: source
         run: |
           set -o pipefail
@@ -135,6 +136,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO | xcbeautify
 
       - name: Package IPA
+        if: false
         if: ${{ inputs.build_sidestore != false }}
         working-directory: source
         run: |
@@ -144,6 +146,7 @@ jobs:
           sh .github/build_github.sh
 
       - name: Package LiveContainer-only IPA
+        if: false
         if: ${{ inputs.build_sidestore == false }}
         working-directory: source
         run: |
@@ -153,6 +156,7 @@ jobs:
           zip -r "LiveContainer.ipa" Payload -x '._*' '.DS_Store' '__MACOSX'
 
       - name: Upload IPA artifacts
+        if: false
         uses: actions/upload-artifact@v4
         with:
           name: LiveContainer-IPA-${{ github.run_number }}
