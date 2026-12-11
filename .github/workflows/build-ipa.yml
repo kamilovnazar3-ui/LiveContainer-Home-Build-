@@ -32,196 +32,196 @@ jobs:
       SCHEME: LiveContainer
       ARCHIVE_PATH: archive
     steps:
-        - name: Checkout workflow repository
-          uses: actions/checkout@v4
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
 
-        - name: Checkout LiveContainer source
-          uses: actions/checkout@v4
-          with:
-            repository: LiveContainer/LiveContainer
-            ref: ${{ inputs.source_ref || 'main' }}
-            path: source
-            submodules: recursive
+      - name: Checkout LiveContainer source
+        uses: actions/checkout@v4
+        with:
+          repository: LiveContainer/LiveContainer
+          ref: ${{ inputs.source_ref || 'main' }}
+          path: source
+          submodules: recursive
 
-        - name: Overlay Home v35 source snapshot
-          run: |
-            set -euo pipefail
-            exec > >(tee -a overlay.log) 2>&1
-            curl -L --fail --retry 3 \
-              -o home-v35.zip \
-              'https://github.com/kamilovnazar3-ui/LiveContainer-Home-Build-/releases/download/home-v35/LiveContainer-Home-v35-source-patch.zip'
-            shasum -a 256 home-v35.zip
-            unzip -q home-v35.zip -d home-v35
-            PATCH_ROOT="home-v35/LiveContainer-nightly"
-            test -f "$PATCH_ROOT/LiveContainer.xcodeproj/project.pbxproj"
-            test -f "$PATCH_ROOT/.github/build_github.sh"
-            rsync -a --delete --exclude='.git/' --exclude='.gitmodules' --exclude='Dependencies/' --exclude='litehook/' "$PATCH_ROOT/" source/
-            python3 - <<'PY'
-            from pathlib import Path
-            p = Path("source/LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift")
-            s = p.read_text()
-            fixed = s.replace(r'\\.isKeyWindow', r'\.isKeyWindow')
-            if fixed == s:
-                raise SystemExit("Expected doubled-backslash key path not found; refusing silent patch")
-            p.write_text(fixed)
-            print("Fixed escaped Swift key path in MultitaskDockView.swift")
+      - name: Overlay Home v35 source snapshot
+        run: |
+          set -euo pipefail
+          exec > >(tee -a overlay.log) 2>&1
+          curl -L --fail --retry 3 \
+            -o home-v35.zip \
+            'https://github.com/kamilovnazar3-ui/LiveContainer-Home-Build-/releases/download/home-v35/LiveContainer-Home-v35-source-patch.zip'
+          shasum -a 256 home-v35.zip
+          unzip -q home-v35.zip -d home-v35
+          PATCH_ROOT="home-v35/LiveContainer-nightly"
+          test -f "$PATCH_ROOT/LiveContainer.xcodeproj/project.pbxproj"
+          test -f "$PATCH_ROOT/.github/build_github.sh"
+          rsync -a --delete --exclude='.git/' --exclude='.gitmodules' --exclude='Dependencies/' --exclude='litehook/' "$PATCH_ROOT/" source/
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("source/LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift")
+          s = p.read_text()
+          fixed = s.replace(r'\\.isKeyWindow', r'\.isKeyWindow')
+          if fixed == s:
+              raise SystemExit("Expected doubled-backslash key path not found; refusing silent patch")
+          p.write_text(fixed)
+          print("Fixed escaped Swift key path in MultitaskDockView.swift")
 
-            # Swift requires explicit self for this captured property reference.
-            patched = 0
-            for swift_file in Path("source").rglob("*.swift"):
-                text = swift_file.read_text()
-                updated = text.replace("homePresentationController = home", "self.homePresentationController = home")
-                if updated != text:
-                    swift_file.write_text(updated)
-                    patched += 1
-                    print(f"Added explicit self in {swift_file}")
-            print(f"Explicit-self fixes applied: {patched}")
+          # Swift requires explicit self for this captured property reference.
+          patched = 0
+          for swift_file in Path("source").rglob("*.swift"):
+              text = swift_file.read_text()
+              updated = text.replace("homePresentationController = home", "self.homePresentationController = home")
+              if updated != text:
+                  swift_file.write_text(updated)
+                  patched += 1
+                  print(f"Added explicit self in {swift_file}")
+          print(f"Explicit-self fixes applied: {patched}")
 
-            # The reset button belongs to the customization view, so give that
-            # view its own bindings to the same shared app-group preferences.
-            home = Path("source/LiveContainerSwiftUI/MultitaskSupport/LiveContainerHomeView.swift")
-            hs = home.read_text()
-            anchor = '    @AppStorage("LCHomeGestureDistance", store: LCUtils.appGroupUserDefault) private var gestureDistance = 80.0'
-            props = anchor + '''
-                @AppStorage("LCHomeFavoriteBundleIDs", store: LCUtils.appGroupUserDefault) private var favoriteBundleIDs = ""
-                @AppStorage("LCHomeAppOrder", store: LCUtils.appGroupUserDefault) private var appOrder = ""
-                @AppStorage("LCHomeFolders", store: LCUtils.appGroupUserDefault) private var foldersData = "[]"'''
-            if hs.count(anchor) != 2:
-                raise SystemExit(f"Expected two gestureDistance declarations; found {hs.count(anchor)}")
-            # Add reset-related preferences only to the customization view.
-            before, after = hs.split("private struct LiveContainerHomeCustomizationView: View", 1)
-            if "private var favoriteBundleIDs" not in after:
-                after = after.replace(anchor, props, 1)
-            hs = before + "private struct LiveContainerHomeCustomizationView: View" + after
+          # The reset button belongs to the customization view, so give that
+          # view its own bindings to the same shared app-group preferences.
+          home = Path("source/LiveContainerSwiftUI/MultitaskSupport/LiveContainerHomeView.swift")
+          hs = home.read_text()
+          anchor = '    @AppStorage("LCHomeGestureDistance", store: LCUtils.appGroupUserDefault) private var gestureDistance = 80.0'
+          props = anchor + '''
+              @AppStorage("LCHomeFavoriteBundleIDs", store: LCUtils.appGroupUserDefault) private var favoriteBundleIDs = ""
+              @AppStorage("LCHomeAppOrder", store: LCUtils.appGroupUserDefault) private var appOrder = ""
+              @AppStorage("LCHomeFolders", store: LCUtils.appGroupUserDefault) private var foldersData = "[]"'''
+          if hs.count(anchor) != 2:
+              raise SystemExit(f"Expected two gestureDistance declarations; found {hs.count(anchor)}")
+          # Add reset-related preferences only to the customization view.
+          before, after = hs.split("private struct LiveContainerHomeCustomizationView: View", 1)
+          if "private var favoriteBundleIDs" not in after:
+              after = after.replace(anchor, props, 1)
+          hs = before + "private struct LiveContainerHomeCustomizationView: View" + after
 
-            # Avoid a SwiftUI generic-builder type-check blowup from Slider's
-            # trailing label closure; the controls remain fully functional.
-            hs = hs.replace('''Slider(value: $iconScale, in: 0.75...1.4) {
-                                Text("Icon size")
-                            }''', 'Slider(value: $iconScale, in: 0.75...1.4)')
-            hs = hs.replace('''Slider(value: $cornerRadius, in: 8...30) {
-                                Text("Corner radius")
-                            }''', 'Slider(value: $cornerRadius, in: 8...30)')
-            home.write_text(hs)
+          # Avoid a SwiftUI generic-builder type-check blowup from Slider's
+          # trailing label closure; the controls remain fully functional.
+          hs = hs.replace('''Slider(value: $iconScale, in: 0.75...1.4) {
+                              Text("Icon size")
+                          }''', 'Slider(value: $iconScale, in: 0.75...1.4)')
+          hs = hs.replace('''Slider(value: $cornerRadius, in: 8...30) {
+                              Text("Corner radius")
+                          }''', 'Slider(value: $cornerRadius, in: 8...30)')
+          home.write_text(hs)
 
-            # reloadJITHistory was accidentally appended to the async server-check
-            # function instead of the view modifier chain. Move it into onAppear.
-            settings = Path("source/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift")
-            ss = settings.read_text()
-            ss = ss.replace('''        .onAppear {
-                hostJITStatus = LCHostJITProbe.status()
-            }''', '''        .onAppear {
-                hostJITStatus = LCHostJITProbe.status()
-                reloadJITHistory()
-            }''', 1)
-            ss = ss.replace('''        .onAppear(perform: reloadJITHistory)
-        }
-    }''', '''      }
-    }''', 1)
-            settings.write_text(ss)
-            print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
-            PY
-            echo "Home v35 source overlay applied."
-            test -f source/LiveContainer.xcodeproj/project.pbxproj
-            test -f source/.github/build_github.sh
+          # reloadJITHistory was accidentally appended to the async server-check
+          # function instead of the view modifier chain. Move it into onAppear.
+          settings = Path("source/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift")
+          ss = settings.read_text()
+          ss = ss.replace('''        .onAppear {
+              hostJITStatus = LCHostJITProbe.status()
+          }''', '''        .onAppear {
+              hostJITStatus = LCHostJITProbe.status()
+              reloadJITHistory()
+          }''', 1)
+          ss = ss.replace('''        .onAppear(perform: reloadJITHistory)
+      }
+  }''', '''      }
+  }''', 1)
+          settings.write_text(ss)
+          print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
+          PY
+          echo "Home v35 source overlay applied."
+          test -f source/LiveContainer.xcodeproj/project.pbxproj
+          test -f source/.github/build_github.sh
 
-        - name: Diagnose remaining Swift compile errors
-          working-directory: source
-          run: |
-            set -euo pipefail
-            python3 - <<'PY'
-            from pathlib import Path
-            import re
-            files = list(Path(".").rglob("*.swift"))
-            def show(label, pattern, before=12, after=18):
-                print(f"\\n===== {label} =====", flush=True)
-                found = 0
-                for path in files:
-                    lines = path.read_text(errors="replace").splitlines()
-                    for i, line in enumerate(lines):
-                        if re.search(pattern, line):
-                            found += 1
-                            lo, hi = max(0, i-before), min(len(lines), i+after+1)
-                            print(f"\\n--- {path}:{i+1} ---", flush=True)
-                            for n in range(lo, hi):
-                                print(f"{n+1:4}: {lines[n]}", flush=True)
-                if not found: print("NO MATCHES", flush=True)
-            show("all references to missing home preferences", r"favoriteBundleIDs|appOrder|foldersData", 8, 10)
-            show("icon scale and Slider context", r"Slider\(value: \$iconScale|iconScale", 12, 16)
-            show("JIT history declarations and call sites", r"reloadJITHistory|onAppear", 10, 14)
-            show("availability annotations and ShareLink", r"@available|ShareLink|navigationLink", 5, 8)
-            PY
-            echo "Diagnostics complete; patched source is ready for compilation."
-        - name: Select Xcode
-          uses: maxim-lobanov/setup-xcode@v1
-          with:
-            xcode-version: '26.6.0'
+      - name: Diagnose remaining Swift compile errors
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = list(Path(".").rglob("*.swift"))
+          def show(label, pattern, before=12, after=18):
+              print(f"\\n===== {label} =====", flush=True)
+              found = 0
+              for path in files:
+                  lines = path.read_text(errors="replace").splitlines()
+                  for i, line in enumerate(lines):
+                      if re.search(pattern, line):
+                          found += 1
+                          lo, hi = max(0, i-before), min(len(lines), i+after+1)
+                          print(f"\\n--- {path}:{i+1} ---", flush=True)
+                          for n in range(lo, hi):
+                              print(f"{n+1:4}: {lines[n]}", flush=True)
+              if not found: print("NO MATCHES", flush=True)
+          show("all references to missing home preferences", r"favoriteBundleIDs|appOrder|foldersData", 8, 10)
+          show("icon scale and Slider context", r"Slider\(value: \$iconScale|iconScale", 12, 16)
+          show("JIT history declarations and call sites", r"reloadJITHistory|onAppear", 10, 14)
+          show("availability annotations and ShareLink", r"@available|ShareLink|navigationLink", 5, 8)
+          PY
+          echo "Diagnostics complete; patched source is ready for compilation."
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6.0'
 
-        - name: Install build tools
-          run: |
-            brew install xcbeautify ldid
-            curl -L --fail -o dylibify https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
-            chmod +x dylibify
-            sudo mv dylibify /usr/local/bin/dylibify
+      - name: Install build tools
+        run: |
+          brew install xcbeautify ldid
+          curl -L --fail -o dylibify https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
+          chmod +x dylibify
+          sudo mv dylibify /usr/local/bin/dylibify
 
-        - name: Verify source and build project archive
-          working-directory: source
-          run: |
-            set -o pipefail
-            PROJECT=$(find . -maxdepth 2 \( -name '*.xcworkspace' -o -name '*.xcodeproj' \) -print -quit)
-            if [ -z "$PROJECT" ]; then
-              echo "::error::No Xcode workspace or project found"
-              exit 1
-            fi
-            if [[ "$PROJECT" == *.xcworkspace ]]; then
-              PROJECT_FLAG="-workspace"
-            else
-              PROJECT_FLAG="-project"
-            fi
-            xcodebuild archive \
-              "$PROJECT_FLAG" "$PROJECT" \
-              -scheme "$SCHEME" \
-              -archivePath "$ARCHIVE_PATH.xcarchive" \
-              -sdk iphoneos \
-              -configuration Release \
-              -destination 'generic/platform=iOS' \
-              IPHONEOS_DEPLOYMENT_TARGET=16.0 \
-              SWIFT_VERSION=5.0 \
-              CODE_SIGNING_ALLOWED=NO 2>&1 | tee build-xcodebuild.log | xcbeautify
+      - name: Verify source and build project archive
+        working-directory: source
+        run: |
+          set -o pipefail
+          PROJECT=$(find . -maxdepth 2 \( -name '*.xcworkspace' -o -name '*.xcodeproj' \) -print -quit)
+          if [ -z "$PROJECT" ]; then
+            echo "::error::No Xcode workspace or project found"
+            exit 1
+          fi
+          if [[ "$PROJECT" == *.xcworkspace ]]; then
+            PROJECT_FLAG="-workspace"
+          else
+            PROJECT_FLAG="-project"
+          fi
+          xcodebuild archive \
+            "$PROJECT_FLAG" "$PROJECT" \
+            -scheme "$SCHEME" \
+            -archivePath "$ARCHIVE_PATH.xcarchive" \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            SWIFT_VERSION=5.0 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build-xcodebuild.log | xcbeautify
 
-        - name: Package IPA
-          working-directory: source
-          run: |
-            set -euo pipefail
-            export scheme="$SCHEME"
-            export archive_path="$ARCHIVE_PATH"
-            sh .github/build_github.sh
+      - name: Package IPA
+        working-directory: source
+        run: |
+          set -euo pipefail
+          export scheme="$SCHEME"
+          export archive_path="$ARCHIVE_PATH"
+          sh .github/build_github.sh
 
-        - name: Package LiveContainer-only IPA
-          working-directory: source
-          run: |
-            set -euo pipefail
-            mkdir -p Payload
-            cp -R "$ARCHIVE_PATH.xcarchive/Products/Applications/LiveContainer.app" Payload/
-            zip -r "LiveContainer.ipa" Payload -x '._*' '.DS_Store' '__MACOSX'
+      - name: Package LiveContainer-only IPA
+        working-directory: source
+        run: |
+          set -euo pipefail
+          mkdir -p Payload
+          cp -R "$ARCHIVE_PATH.xcarchive/Products/Applications/LiveContainer.app" Payload/
+          zip -r "LiveContainer.ipa" Payload -x '._*' '.DS_Store' '__MACOSX'
 
-        - name: Upload build diagnostics
-          if: always()
-          uses: actions/upload-artifact@v4
-          with:
-            name: Build-Diagnostics-${{ github.run_number }}
-            path: |
-              overlay.log
-              source/build-xcodebuild.log
-            if-no-files-found: warn
-            retention-days: 7
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Build-Diagnostics-${{ github.run_number }}
+          path: |
+            overlay.log
+            source/build-xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 7
 
-        - name: Upload IPA artifacts
-          uses: actions/upload-artifact@v4
-          with:
-            name: LiveContainer-IPA-${{ github.run_number }}
-            path: |
-              source/LiveContainer.ipa
-              source/LiveContainer+SideStore.ipa
-            if-no-files-found: error
-            retention-days: 14
+      - name: Upload IPA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-IPA-${{ github.run_number }}
+          path: |
+            source/LiveContainer.ipa
+            source/LiveContainer+SideStore.ipa
+          if-no-files-found: error
+          retention-days: 14
