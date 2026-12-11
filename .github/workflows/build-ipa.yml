@@ -102,7 +102,7 @@ jobs:
                               print(f"{n+1:4}: {lines[n]}", flush=True)
               if not found: print("NO MATCHES", flush=True)
           show("all references to missing home preferences", r"favoriteBundleIDs|appOrder|foldersData", 8, 10)
-          show("icon scale and Slider context", r"Slider\\(value: \\$iconScale|iconScale", 12, 16)
+          show("icon scale and Slider context", r"Slider\(value: \$iconScale|iconScale", 12, 16)
           show("JIT history declarations and call sites", r"reloadJITHistory|onAppear", 10, 14)
           show("availability annotations and ShareLink", r"@available|ShareLink|navigationLink", 5, 8)
           PY
