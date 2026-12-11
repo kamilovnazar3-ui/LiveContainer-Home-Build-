@@ -52,7 +52,7 @@ jobs:
           PATCH_ROOT="home-v35/LiveContainer-nightly"
           test -f "$PATCH_ROOT/LiveContainer.xcodeproj/project.pbxproj"
           test -f "$PATCH_ROOT/.github/build_github.sh"
-          rsync -a --delete --exclude='.git/' --exclude='Dependencies/' "$PATCH_ROOT/" source/
+          rsync -a --delete --exclude='.git/' --exclude='.gitmodules' --exclude='Dependencies/' --exclude='litehook/' "$PATCH_ROOT/" source/
           echo "Home v35 source overlay applied."
           test -f source/LiveContainer.xcodeproj/project.pbxproj
           test -f source/.github/build_github.sh
