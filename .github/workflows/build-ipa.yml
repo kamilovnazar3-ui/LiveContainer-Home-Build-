@@ -75,6 +75,50 @@ jobs:
                   patched += 1
                   print(f"Added explicit self in {swift_file}")
           print(f"Explicit-self fixes applied: {patched}")
+
+          # The reset button belongs to the customization view, so give that
+          # view its own bindings to the same shared app-group preferences.
+          home = Path("source/LiveContainerSwiftUI/MultitaskSupport/LiveContainerHomeView.swift")
+          hs = home.read_text()
+          anchor = '    @AppStorage("LCHomeGestureDistance", store: LCUtils.appGroupUserDefault) private var gestureDistance = 80.0'
+          props = anchor + '''
+              @AppStorage("LCHomeFavoriteBundleIDs", store: LCUtils.appGroupUserDefault) private var favoriteBundleIDs = ""
+              @AppStorage("LCHomeAppOrder", store: LCUtils.appGroupUserDefault) private var appOrder = ""
+              @AppStorage("LCHomeFolders", store: LCUtils.appGroupUserDefault) private var foldersData = "[]"'''
+          if hs.count(anchor) != 2:
+              raise SystemExit(f"Expected two gestureDistance declarations; found {hs.count(anchor)}")
+          # Add reset-related preferences only to the customization view.
+          before, after = hs.split("private struct LiveContainerHomeCustomizationView: View", 1)
+          if "private var favoriteBundleIDs" not in after:
+              after = after.replace(anchor, props, 1)
+          hs = before + "private struct LiveContainerHomeCustomizationView: View" + after
+
+          # Avoid a SwiftUI generic-builder type-check blowup from Slider's
+          # trailing label closure; the controls remain fully functional.
+          hs = hs.replace('''Slider(value: $iconScale, in: 0.75...1.4) {
+                              Text("Icon size")
+                          }''', 'Slider(value: $iconScale, in: 0.75...1.4)')
+          hs = hs.replace('''Slider(value: $cornerRadius, in: 8...30) {
+                              Text("Corner radius")
+                          }''', 'Slider(value: $cornerRadius, in: 8...30)')
+          home.write_text(hs)
+
+          # reloadJITHistory was accidentally appended to the async server-check
+          # function instead of the view modifier chain. Move it into onAppear.
+          settings = Path("source/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift")
+          ss = settings.read_text()
+          ss = ss.replace('''        .onAppear {
+              hostJITStatus = LCHostJITProbe.status()
+          }''', '''        .onAppear {
+              hostJITStatus = LCHostJITProbe.status()
+              reloadJITHistory()
+          }''', 1)
+          ss = ss.replace('''        .onAppear(perform: reloadJITHistory)
+      }
+  }''', '''      }
+  }''', 1)
+          settings.write_text(ss)
+          print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
           PY
           echo "Home v35 source overlay applied."
           test -f source/LiveContainer.xcodeproj/project.pbxproj
@@ -106,11 +150,7 @@ jobs:
           show("JIT history declarations and call sites", r"reloadJITHistory|onAppear", 10, 14)
           show("availability annotations and ShareLink", r"@available|ShareLink|navigationLink", 5, 8)
           PY
-          echo "Diagnostics complete; compilation remains paused."
-      - name: Stop after diagnostics (temporary)
-        if: always()
-        run: echo 'Diagnostic-only run; no IPA compilation in this pass.'
-
+          echo "Diagnostics complete; patched source is ready for compilation."
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
