@@ -84,14 +84,18 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
+          SWIFT_FILES=$(find . -path './.git' -prune -o -type f -name '*.swift' -print)
+          echo "Swift files found: $(printf '%s\\n' "$SWIFT_FILES" | grep -c . || true)"
           echo "=== Missing preference identifiers ==="
-          grep -R -n -C 10 --include='*.swift' -E 'favoriteBundleIDs|appOrder|foldersData' LiveContainerSwiftUI || true
+          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -C 12 -E 'favoriteBundleIDs|appOrder|foldersData' || true
           echo "=== Slider type-check expression ==="
-          grep -R -n -C 14 --include='*.swift' 'Slider(value: \\$iconScale' LiveContainerSwiftUI || true
+          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -C 18 -F 'Slider(value: $iconScale' || true
           echo "=== JIT history onAppear expression ==="
-          grep -R -n -C 18 --include='*.swift' 'onAppear(perform: reloadJITHistory)' LiveContainerSwiftUI || true
+          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -C 22 -F 'onAppear(perform: reloadJITHistory)' || true
           echo "=== Definitions and related declarations ==="
-          grep -R -n --include='*.swift' -E 'var (favoriteBundleIDs|appOrder|foldersData)|func reloadJITHistory|iconScale' LiveContainerSwiftUI || true
+          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -E 'var (favoriteBundleIDs|appOrder|foldersData)|func reloadJITHistory|iconScale' || true
+          echo "=== Relevant preference storage declarations ==="
+          printf '%s\\n' "$SWIFT_FILES" | xargs grep -n -E 'AppStorage|UserDefaults|favorite|folder|appOrder' | head -250 || true
           echo "Diagnostics complete; compilation intentionally paused until source fixes are prepared."
       - name: Stop after diagnostics (temporary)
         if: always()
