@@ -80,6 +80,23 @@ jobs:
           test -f source/LiveContainer.xcodeproj/project.pbxproj
           test -f source/.github/build_github.sh
 
+      - name: Diagnose remaining Swift compile errors
+        working-directory: source
+        run: |
+          set -euo pipefail
+          echo "=== Missing preference identifiers ==="
+          grep -R -n -C 10 --include='*.swift' -E 'favoriteBundleIDs|appOrder|foldersData' LiveContainerSwiftUI || true
+          echo "=== Slider type-check expression ==="
+          grep -R -n -C 14 --include='*.swift' 'Slider(value: \\$iconScale' LiveContainerSwiftUI || true
+          echo "=== JIT history onAppear expression ==="
+          grep -R -n -C 18 --include='*.swift' 'onAppear(perform: reloadJITHistory)' LiveContainerSwiftUI || true
+          echo "=== Definitions and related declarations ==="
+          grep -R -n --include='*.swift' -E 'var (favoriteBundleIDs|appOrder|foldersData)|func reloadJITHistory|iconScale' LiveContainerSwiftUI || true
+          echo "Diagnostics complete; compilation intentionally paused until source fixes are prepared."
+      - name: Stop after diagnostics (temporary)
+        if: always()
+        run: echo 'Diagnostic-only run; no IPA compilation in this pass.'
+
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
