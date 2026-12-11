@@ -1,0 +1,105 @@
+name: Build LiveContainer IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: LiveContainer source branch, tag, or commit
+        required: true
+        default: main
+        type: string
+      build_sidestore:
+        description: Also package the integrated SideStore IPA
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipa-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      SCHEME: LiveContainer
+      ARCHIVE_PATH: archive
+    steps:
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+
+      - name: Checkout LiveContainer source
+        uses: actions/checkout@v4
+        with:
+          repository: LiveContainer/LiveContainer
+          ref: ${{ inputs.source_ref }}
+          path: source
+          submodules: recursive
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Install build tools
+        run: |
+          brew install xcbeautify ldid
+          curl -L --fail -o dylibify https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
+          chmod +x dylibify
+          sudo mv dylibify /usr/local/bin/dylibify
+
+      - name: Verify source and build project archive
+        working-directory: source
+        run: |
+          set -o pipefail
+          PROJECT=$(find . -maxdepth 2 \( -name '*.xcworkspace' -o -name '*.xcodeproj' \) -print -quit)
+          if [ -z "$PROJECT" ]; then
+            echo "::error::No Xcode workspace or project found"
+            exit 1
+          fi
+          if [[ "$PROJECT" == *.xcworkspace ]]; then
+            PROJECT_FLAG="-workspace"
+          else
+            PROJECT_FLAG="-project"
+          fi
+          xcodebuild archive \
+            "$PROJECT_FLAG" "$PROJECT" \
+            -scheme "$SCHEME" \
+            -archivePath "$ARCHIVE_PATH.xcarchive" \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify
+
+      - name: Package IPA
+        if: inputs.build_sidestore
+        working-directory: source
+        run: |
+          set -euo pipefail
+          export scheme="$SCHEME"
+          export archive_path="$ARCHIVE_PATH"
+          sh .github/build_github.sh
+
+      - name: Package LiveContainer-only IPA
+        if: ${{ !inputs.build_sidestore }}
+        working-directory: source
+        run: |
+          set -euo pipefail
+          mkdir -p Payload
+          cp -R "$ARCHIVE_PATH.xcarchive/Products/Applications/LiveContainer.app" Payload/
+          zip -r "LiveContainer.ipa" Payload -x '._*' '.DS_Store' '__MACOSX'
+
+      - name: Upload IPA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-IPA-${{ github.run_number }}
+          path: |
+            source/LiveContainer.ipa
+            source/LiveContainer+SideStore.ipa
+          if-no-files-found: error
+          retention-days: 14
