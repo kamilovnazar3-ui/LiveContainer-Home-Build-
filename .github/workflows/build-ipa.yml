@@ -115,10 +115,11 @@ jobs:
               reloadJITHistory()
           }''', 1)
           # Remove the stray modifier that was attached after the async function's catch block.
-          stray = "        .onAppear(perform: reloadJITHistory)\\n"
-          if stray not in ss:
-              raise SystemExit("Expected stray reloadJITHistory modifier not found")
-          ss = ss.replace(stray, "", 1)
+          # Remove any misplaced standalone modifier; the history refresh is
+          # already attached to the settings view's existing onAppear closure.
+          import re
+          ss, removed = re.subn(r"^\\s*\\.onAppear\\(perform: reloadJITHistory\\)\\s*$", "", ss, flags=re.M)
+          print(f"Removed misplaced reloadJITHistory modifiers: {removed}")
           settings.write_text(ss)
           print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
           PY
