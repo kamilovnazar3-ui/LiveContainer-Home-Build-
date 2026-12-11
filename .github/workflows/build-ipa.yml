@@ -114,10 +114,11 @@ jobs:
               hostJITStatus = LCHostJITProbe.status()
               reloadJITHistory()
           }''', 1)
-          ss = ss.replace('''        .onAppear(perform: reloadJITHistory)
-                }
-            }''', '''      }
-            }''', 1)
+          # Remove the stray modifier that was attached after the async function's catch block.
+          stray = "        .onAppear(perform: reloadJITHistory)\\n"
+          if stray not in ss:
+              raise SystemExit("Expected stray reloadJITHistory modifier not found")
+          ss = ss.replace(stray, "", 1)
           settings.write_text(ss)
           print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
           PY
