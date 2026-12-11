@@ -1,0 +1,33 @@
+name: Inspect Home v35 source archive
+
+on:
+  push:
+    paths:
+      - '.github/workflows/inspect-home-v35.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-26
+    steps:
+      - name: Download Home v35 archive
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            -o home-v35.zip \
+            'https://github.com/kamilovnazar3-ui/LiveContainer-Home-Build-/releases/download/home-v35/LiveContainer-Home-v35-source-patch.zip'
+          shasum -a 256 home-v35.zip
+          unzip -t home-v35.zip
+          unzip -Z1 home-v35.zip > archive-files.txt
+          echo "Archive entries: $(wc -l < archive-files.txt | tr -d ' ')"
+          echo "First 300 paths:"
+          sed -n '1,300p' archive-files.txt
+      - name: Upload archive manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-v35-archive-manifest
+          path: archive-files.txt
+          retention-days: 7
