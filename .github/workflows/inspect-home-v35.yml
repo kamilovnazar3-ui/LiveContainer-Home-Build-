@@ -32,6 +32,7 @@ jobs:
             LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift \
             LiveContainerSwiftUI/App/LiveContainerSwiftUIApp.swift \
             LiveContainerSwiftUI/Views/LCTabView.swift \
+            LiveContainerSwiftUI/Utilities/Shared.swift \
             LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift \
             LiveContainerSwiftUI/Models/BuiltInSideStoreAppInfo.swift \
             LiveContainerSwiftUI/MultitaskSupport/MultitaskManager.swift \
@@ -42,7 +43,8 @@ jobs:
             fi
           done
           cp "$ROOT"/LIVECONTAINER-HOME-*-NOTES.md audit/ 2>/dev/null || true
-          grep -RniE 'LiveContainerHomeView|MultitaskDockView|SideStore|JIT|Home' "$ROOT/LiveContainerSwiftUI" > audit/references.txt || true
+          grep -RniE 'LiveContainerHomeView|MultitaskDockView|SideStore|JIT|Home|AppSwitcher|Switcher|LCTabIdentifier' "$ROOT/LiveContainerSwiftUI" > audit/references.txt || true
+          grep -RniE 'enum LCTabIdentifier|struct LCTabIdentifier|LCTabIdentifier' "$ROOT/LiveContainerSwiftUI" > audit/tab-routing.txt || true
       - name: Upload archive manifest
         uses: actions/upload-artifact@v4
         with:
