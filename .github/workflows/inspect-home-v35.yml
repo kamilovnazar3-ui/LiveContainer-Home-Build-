@@ -24,9 +24,30 @@ jobs:
           echo "Archive entries: $(wc -l < archive-files.txt | tr -d ' ')"
           echo "First 300 paths:"
           sed -n '1,300p' archive-files.txt
+          mkdir -p audit
+          unzip -q home-v35.zip -d extracted
+          ROOT="extracted/LiveContainer-nightly"
+          for file in \
+            LiveContainerSwiftUI/MultitaskSupport/LiveContainerHomeView.swift \
+            LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift \
+            LiveContainerSwiftUI/App/LiveContainerSwiftUIApp.swift \
+            LiveContainerSwiftUI/Views/LCTabView.swift \
+            LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift \
+            LiveContainerSwiftUI/Models/BuiltInSideStoreAppInfo.swift \
+            LiveContainerSwiftUI/MultitaskSupport/MultitaskManager.swift \
+            LiveContainer.xcodeproj/project.pbxproj; do
+            if [ -f "$ROOT/$file" ]; then
+              mkdir -p "audit/$(dirname "$file")"
+              cp "$ROOT/$file" "audit/$file"
+            fi
+          done
+          cp "$ROOT"/LIVECONTAINER-HOME-*-NOTES.md audit/ 2>/dev/null || true
+          grep -RniE 'LiveContainerHomeView|MultitaskDockView|SideStore|JIT|Home' "$ROOT/LiveContainerSwiftUI" > audit/references.txt || true
       - name: Upload archive manifest
         uses: actions/upload-artifact@v4
         with:
           name: home-v35-archive-manifest
-          path: archive-files.txt
+          path: |
+            archive-files.txt
+            audit/
           retention-days: 7
