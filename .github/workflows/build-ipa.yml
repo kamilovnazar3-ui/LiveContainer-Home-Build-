@@ -1,8 +1,6 @@
 name: Build LiveContainer IPA
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       source_ref:
