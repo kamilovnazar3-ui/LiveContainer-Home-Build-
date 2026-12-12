@@ -2,8 +2,7 @@ name: Inspect Home v35 source archive
 
 on:
   push:
-    paths:
-      - '.github/workflows/inspect-home-v35.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
