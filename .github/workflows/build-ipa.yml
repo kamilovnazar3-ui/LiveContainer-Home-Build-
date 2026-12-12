@@ -117,7 +117,41 @@ jobs:
           ss, removed = re.subn(r"(?m)^[ \t]*\.onAppear\(perform: reloadJITHistory\)[ \t]*\n", "", ss)
           print(f"Removed misplaced reloadJITHistory modifiers: {removed}")
           settings.write_text(ss)
-          print("Patched Home reset preferences, icon sliders, and JIT history onAppear")
+
+          # Make the existing Home launcher the default first tab instead of
+          # leaving it reachable only through the multitasking Dock gesture.
+          shared = Path("source/LiveContainerSwiftUI/Utilities/Shared.swift")
+          sh = shared.read_text()
+          enum_anchor = "public enum LCTabIdentifier: Hashable {\\n"
+          if enum_anchor not in sh:
+              raise SystemExit("LCTabIdentifier enum anchor not found")
+          enum_start = sh.index(enum_anchor)
+          enum_end = sh.index("\\n}", enum_start)
+          enum_body = sh[enum_start:enum_end]
+          if "case home" not in enum_body:
+              sh = sh[:enum_end] + "\\n    case home" + sh[enum_end:]
+          sh = sh.replace("@Published var selectedTab: LCTabIdentifier = .apps",
+                          "@Published var selectedTab: LCTabIdentifier = .home", 1)
+          shared.write_text(sh)
+
+          tabs = Path("source/LiveContainerSwiftUI/Views/LCTabView.swift")
+          ts = tabs.read_text()
+          tab_anchor = "        TabView(selection: $sharedModel.selectedTab) {\\n"
+          home_tab = '''            if #available(iOS 16.0, *) {
+                      LiveContainerHomeView()
+                          .tabItem {
+                              Label("Home", systemImage: "house.fill")
+                          }
+                          .tag(LCTabIdentifier.home)
+                  }
+          '''
+          if "LiveContainerHomeView()" not in ts:
+              if tab_anchor not in ts:
+                  raise SystemExit("LCTabView TabView anchor not found")
+              ts = ts.replace(tab_anchor, tab_anchor + home_tab, 1)
+          tabs.write_text(ts)
+          print("Connected LiveContainer Home as the default first tab")
+          print("Patched Home reset preferences, icon sliders, JIT history, and Home navigation")
           PY
           echo "Home v35 source overlay applied."
           test -f source/LiveContainer.xcodeproj/project.pbxproj
