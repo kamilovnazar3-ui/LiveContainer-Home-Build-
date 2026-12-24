@@ -33,6 +33,19 @@ workflows:
             exit 1
           fi
 
+      - name: Prepare official SideStore packaging tools
+        script: |
+          set -euo pipefail
+          command -v brew >/dev/null 2>&1 || { echo "Homebrew is unavailable"; exit 1; }
+          if ! command -v wget >/dev/null 2>&1; then
+            brew install wget
+          fi
+          for tool in wget zip unzip; do
+            command -v "$tool" >/dev/null 2>&1 || { echo "Required tool missing: $tool"; exit 1; }
+          done
+          test -x /usr/libexec/PlistBuddy
+          echo "Packaging prerequisites: OK"
+
       - name: Archive LiveContainer for iOS
         script: |
           set -euo pipefail
@@ -75,6 +88,9 @@ workflows:
               "Payload/LiveContainer.app/PlugIns/LiveProcess.appex/Info.plist",
               "Payload/LiveContainer.app/PlugIns/ShareExtension.appex/Info.plist",
               "Payload/LiveContainer.app/PlugIns/LaunchAppExtension.appex/Info.plist",
+              "Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/Info.plist",
+              "Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension",
+              "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/LCAppInfo.plist",
           ]
 
           with zipfile.ZipFile(ipa) as archive:
@@ -104,6 +120,7 @@ workflows:
           print("IPA integrity: OK")
           print("Built-in SideStore app/framework: present")
           print("SideStoreSupport framework: present")
+          print("SideStore LiveWidgetExtension: present")
           print("LiveProcess, ShareExtension, LaunchAppExtension: present")
           print("SideStore App Group and URL scheme: present")
           PY
