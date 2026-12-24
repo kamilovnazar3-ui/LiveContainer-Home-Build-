@@ -290,3 +290,5 @@ struct LCAppSkeletonBanner: View {
 ''')
 print(f'Patched hidden-app placeholder: {skeleton.relative_to(root)}')
 print('App grid patch completed. No app model, launch, sorting, installation, SideStore, or dependency code was modified.')
+
+# UI-only patch: preserve the upstream app model and SideStore implementation unchanged.
