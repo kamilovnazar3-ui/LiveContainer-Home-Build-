@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import sys
+
+if len(sys.argv) != 2:
+    raise SystemExit('usage: patch-app-grid.py <LiveContainer source directory>')
+root = Path(sys.argv[1]).resolve()
+
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    text = path.read_text()
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f'{label}: expected exactly one matching source block, found {count} in {path}')
+    path.write_text(text.replace(old, new, 1))
+    print(f'Patched {label}: {path.relative_to(root)}')
+
+
+# Only presentation files are changed. App models, launch paths, SideStore and dependencies remain untouched.
+app_list = root / 'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift'
+replace_once(
+    app_list,
+    'struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {\n    @State var didAppear = false',
+    '''struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
+    @Environment(\\.horizontalSizeClass) private var horizontalSizeClass
+    private var appGridColumns: [GridItem] {
+        let count = horizontalSizeClass == .regular ? 6 : 4
+        return Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: count)
+    }
+
+    @State var didAppear = false''',
+    'responsive app-grid columns'
+)
+
+replace_once(
+    app_list,
+    r'''                LazyVStack {
+                    ForEach(filteredApps, id: \.self) { app in
+                        LCAppBanner(appModel: app, delegate: self)
+                    }
+                    .transition(.scale)
+                }
+                .padding()
+                .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)''',
+    r'''                LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 16) {
+                    ForEach(filteredApps, id: \.self) { app in
+                        LCAppBanner(appModel: app, delegate: self)
+                    }
+                    .transition(.scale)
+                }
+                .padding(.horizontal, 6)
+                .padding(.top, 12)
+                .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)''',
+    'main apps grid'
+)
+
+replace_once(
+    app_list,
+    r'''                            LazyVStack {
+                                HStack {
+                                    Text("lc.appList.hiddenApps".loc)
+                                        .font(.system(.title2).bold())
+                                    Spacer()
+                                }
+                                
+                                ForEach(filteredHiddenApps, id: \.self) { app in
+                                    LCAppBanner(appModel: app, delegate: self)
+                                }
+                                .transition(.scale)
+                                
+                            }''',
+    r'''                            VStack(alignment: .leading, spacing: 12) {
+                                HStack {
+                                    Text("lc.appList.hiddenApps".loc)
+                                        .font(.system(.title2).bold())
+                                    Spacer()
+                                }
+
+                                LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 16) {
+                                    ForEach(filteredHiddenApps, id: \.self) { app in
+                                        LCAppBanner(appModel: app, delegate: self)
+                                    }
+                                    .transition(.scale)
+                                }
+                            }''',
+    'strict-hidden apps grid'
+)
+
+replace_once(
+    app_list,
+    r'''                        LazyVStack {
+                            HStack {
+                                Text("lc.appList.hiddenApps".loc)
+                                    .font(.system(.title2).bold())
+                                Spacer()
+                            }
+                            ForEach(filteredHiddenApps, id: \.self) { app in
+                                if sharedModel.isHiddenAppUnlocked {
+                                    LCAppBanner(appModel: app, delegate: self)
+                                } else {
+                                    LCAppSkeletonBanner()
+                                        .onTapGesture {
+                                            Task { await authenticateUser() }
+                                        }
+                                }
+                            }
+                            .animation(.easeInOut, value: sharedModel.isHiddenAppUnlocked)
+                        }''',
+    r'''                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("lc.appList.hiddenApps".loc)
+                                    .font(.system(.title2).bold())
+                                Spacer()
+                            }
+                            LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 16) {
+                                ForEach(filteredHiddenApps, id: \.self) { app in
+                                    if sharedModel.isHiddenAppUnlocked {
+                                        LCAppBanner(appModel: app, delegate: self)
+                                    } else {
+                                        LCAppSkeletonBanner()
+                                            .onTapGesture {
+                                                Task { await authenticateUser() }
+                                            }
+                                    }
+                                }
+                            }
+                            .animation(.easeInOut, value: sharedModel.isHiddenAppUnlocked)
+                        }''',
+    'locked-hidden apps grid'
+)
+
+banner = root / 'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift'
+replace_once(banner, 'static let bannerHeight: CGFloat = 88', 'static let bannerHeight: CGFloat = 112', 'grid tile height')
+replace_once(
+    banner,
+    '    private let nameStack = UIStackView()\n    private let detailStack = UIStackView()',
+    '    private let nameStack = UIStackView()\n    private let badgeStack = UIStackView()\n    private let detailStack = UIStackView()',
+    'badge row container'
+)
+replace_once(banner, '        layer.cornerRadius = 22', '        layer.cornerRadius = 16', 'compact tile corner radius')
+replace_once(
+    banner,
+    '        configureLabel(nameLabel, font: .systemFont(ofSize: 16, weight: .bold))',
+    '        configureLabel(nameLabel, font: .systemFont(ofSize: 11, weight: .semibold))\n        nameLabel.textAlignment = .center',
+    'compact centered app name'
+)
+replace_once(
+    banner,
+    '''        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        nameLabel.setContentHuggingPriority(.required, for: .horizontal)
+        nameSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        nameSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        nameStack.translatesAutoresizingMaskIntoConstraints = false
+        nameStack.axis = .horizontal
+        nameStack.alignment = .center
+        nameStack.spacing = 8
+        nameStack.addArrangedSubview(nameLabel)
+        nameStack.addArrangedSubview(sharedBadge)
+        nameStack.addArrangedSubview(jitBadge)
+        nameStack.addArrangedSubview(bit32Badge)
+        nameStack.addArrangedSubview(lockBadge)
+        nameStack.addArrangedSubview(nameSpacer)
+
+        detailStack.translatesAutoresizingMaskIntoConstraints = false
+        detailStack.axis = .vertical
+        detailStack.alignment = .fill
+        detailStack.distribution = .fill
+        detailStack.spacing = 1
+        detailStack.addArrangedSubview(nameStack)
+        detailStack.addArrangedSubview(versionLabel)''',
+    '''        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        nameLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        nameStack.translatesAutoresizingMaskIntoConstraints = false
+        nameStack.axis = .horizontal
+        nameStack.alignment = .center
+        nameStack.distribution = .fill
+        nameStack.spacing = 2
+        nameStack.addArrangedSubview(nameLabel)
+
+        badgeStack.translatesAutoresizingMaskIntoConstraints = false
+        badgeStack.axis = .horizontal
+        badgeStack.alignment = .center
+        badgeStack.distribution = .equalSpacing
+        badgeStack.spacing = 3
+        badgeStack.addArrangedSubview(sharedBadge)
+        badgeStack.addArrangedSubview(jitBadge)
+        badgeStack.addArrangedSubview(bit32Badge)
+        badgeStack.addArrangedSubview(lockBadge)
+
+        detailStack.translatesAutoresizingMaskIntoConstraints = false
+        detailStack.axis = .vertical
+        detailStack.alignment = .center
+        detailStack.distribution = .fill
+        detailStack.spacing = 1
+        detailStack.addArrangedSubview(nameStack)
+        detailStack.addArrangedSubview(badgeStack)
+        detailStack.addArrangedSubview(versionLabel)''',
+    'vertical icon/name/status layout'
+)
+
+replace_once(
+    banner,
+    '''            iconImageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            iconImageView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconImageView.widthAnchor.constraint(equalToConstant: 60),
+            iconImageView.heightAnchor.constraint(equalToConstant: 60),
+
+            detailStack.leadingAnchor.constraint(equalTo: iconImageView.trailingAnchor, constant: 10),
+            detailStack.trailingAnchor.constraint(lessThanOrEqualTo: runControl.leadingAnchor, constant: -10),
+            detailStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            runControl.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            runControl.centerYAnchor.constraint(equalTo: centerYAnchor),
+            runControl.widthAnchor.constraint(equalToConstant: 70),
+            runControl.heightAnchor.constraint(equalToConstant: 32)''',
+    '''            iconImageView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            iconImageView.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            iconImageView.widthAnchor.constraint(equalToConstant: 64),
+            iconImageView.heightAnchor.constraint(equalToConstant: 64),
+
+            detailStack.topAnchor.constraint(equalTo: iconImageView.bottomAnchor, constant: 4),
+            detailStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            detailStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            detailStack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -4),
+            nameStack.widthAnchor.constraint(equalTo: detailStack.widthAnchor),
+
+            runControl.centerXAnchor.constraint(equalTo: iconImageView.centerXAnchor),
+            runControl.centerYAnchor.constraint(equalTo: iconImageView.centerYAnchor),
+            runControl.widthAnchor.constraint(equalTo: iconImageView.widthAnchor),
+            runControl.heightAnchor.constraint(equalTo: iconImageView.heightAnchor)''',
+    'home-screen icon tile constraints'
+)
+
+replace_once(
+    banner,
+    '        containerLabel.textColor = textColor\n\n        sharedBadge.isHidden',
+    '        containerLabel.textColor = textColor\n        versionLabel.isHidden = true\n        remarkLabel.isHidden = true\n        containerLabel.isHidden = true\n\n        sharedBadge.isHidden',
+    'hide secondary metadata from the icon grid while retaining accessibility data'
+)
+replace_once(
+    banner,
+    '        bit32Badge.isHidden = !model.uiIs32bit\n        bit32Badge.backgroundColor = UIColor(named: "32BitBadgeColor") ?? .systemBlue\n\n        visualBackgroundView.backgroundColor = dynamicColors\n            ? mainColor.withAlphaComponent(0.5)\n            : (UIColor(named: "AppBannerBG") ?? .secondarySystemBackground)',
+    '        bit32Badge.isHidden = !model.uiIs32bit\n        bit32Badge.backgroundColor = UIColor(named: "32BitBadgeColor") ?? .systemBlue\n        badgeStack.isHidden = sharedBadge.isHidden && jitBadge.isHidden && lockBadge.isHidden && bit32Badge.isHidden\n\n        visualBackgroundView.backgroundColor = dynamicColors\n            ? mainColor.withAlphaComponent(0.06)\n            : UIColor.clear',
+    'retain status badges and dynamic-color preference in compact form'
+)
+replace_once(
+    banner,
+    '            widthAnchor.constraint(equalToConstant: 16),\n            heightAnchor.constraint(equalToConstant: 16),',
+    '            widthAnchor.constraint(equalToConstant: 12),\n            heightAnchor.constraint(equalToConstant: 12),',
+    'compact status badge dimensions'
+)
+replace_once(
+    banner,
+    '        titleLabel.text = "lc.appBanner.run".loc\n',
+    '        titleLabel.text = "lc.appBanner.run".loc\n        titleLabel.isHidden = true\n',
+    'use the app icon itself as the run target'
+)
+replace_once(
+    banner,
+    '        baseLayer.backgroundColor = color.withAlphaComponent(isSigning ? 0.2 : 1).cgColor',
+    '        baseLayer.backgroundColor = isSigning ? color.withAlphaComponent(0.28).cgColor : UIColor.clear.cgColor',
+    'transparent icon launch target'
+)
+replace_once(
+    banner,
+    '        titleLabel.isHidden = isSigning',
+    '        titleLabel.isHidden = true',
+    'keep the legacy run label out of the home-screen icon'
+)
+
+skeleton = root / 'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppSkeletonBanner.swift'
+skeleton.write_text('''import SwiftUI
+
+struct LCAppSkeletonBanner: View {
+    var body: some View {
+        VStack(spacing: 7) {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color.gray.opacity(0.3))
+                .frame(width: 64, height: 64)
+
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color.gray.opacity(0.3))
+                .frame(width: 58, height: 10)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 112)
+        .contentShape(Rectangle())
+    }
+}
+''')
+print(f'Patched hidden-app placeholder: {skeleton.relative_to(root)}')
+print('App grid patch completed. No app model, launch, sorting, installation, SideStore, or dependency code was modified.')
