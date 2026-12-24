@@ -46,6 +46,7 @@ workflows:
             -configuration Release \
             -archivePath "$CM_BUILD_DIR/output/LiveContainer.xcarchive" \
             CODE_SIGNING_ALLOWED=NO | xcbeautify
+          tar -czf "$CM_BUILD_DIR/output/LiveContainer.xcarchive.tar.gz" -C "$CM_BUILD_DIR/output" LiveContainer.xcarchive
 
       - name: Run the upstream SideStore packaging unchanged
         script: |
