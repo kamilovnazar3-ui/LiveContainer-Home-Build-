@@ -1,0 +1,205 @@
+name: Build LiveContainer Home-Screen Grid IPA
+
+on:
+  push:
+    branches:
+      - grid-app-list
+    paths:
+      - patch-app-grid.py
+      - .github/workflows/build-grid-ipa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: livecontainer-home-grid
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify grid-only IPA
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      SOURCE_REF: ${{ env.SOURCE_REF }}
+      BASE_IPA_URL: https://github.com/LiveContainer/LiveContainer/releases/download/nightly/LiveContainer%2BSideStore.ipa
+      BASE_IPA_SHA256: 878c16c6a140a5c5515d8af24648f65707b3ba780d2da40c2de6641814f00514
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+
+      - name: Checkout exact upstream LiveContainer source
+        uses: actions/checkout@v4
+        with:
+          repository: LiveContainer/LiveContainer
+          ref: ${{ env.SOURCE_REF }}
+          path: source
+          submodules: recursive
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Install build tools
+        run: |
+          brew install xcbeautify ldid
+
+      - name: Apply the isolated app-grid presentation patch
+        run: |
+          set -euo pipefail
+          python3 patch-app-grid.py source
+          git -C source diff --check
+          git -C source diff --stat
+          echo "Changed source files:"
+          git -C source status --short
+          python3 - <<'PY'
+          import subprocess
+          expected = {
+              "LiveContainerSwiftUI/Views/AppList/LCAppListView.swift",
+              "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift",
+              "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppSkeletonBanner.swift",
+          }
+          changed = set(subprocess.check_output(
+              ["git", "-C", "source", "diff", "--name-only"], text=True
+          ).splitlines())
+          if changed != expected:
+              raise SystemExit(f"Unexpected source edit set: {sorted(changed)}")
+          print("PASS: exactly the three presentation files changed.")
+          PY
+
+      - name: Build upstream application with the grid UI
+        working-directory: source
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project LiveContainer.xcodeproj \
+            -scheme LiveContainer \
+            -archivePath "$PWD/archive.xcarchive" \
+            -sdk iphoneos \
+            -arch arm64 \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            SWIFT_VERSION=5.0 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build-xcodebuild.log | xcbeautify
+
+      - name: Download the exact uploaded official SideStore IPA
+        run: |
+          set -euo pipefail
+          mkdir -p package/original package/pristine package/output
+          curl -L --fail --retry 3 "$BASE_IPA_URL" -o package/base.ipa
+          echo "$BASE_IPA_SHA256  package/base.ipa" | shasum -a 256 -c -
+          ditto -x -k package/base.ipa package/original
+          ditto -x -k package/base.ipa package/pristine
+
+      - name: Replace only the LiveContainerSwiftUI framework and re-seal
+        run: |
+          set -euo pipefail
+          APP="package/original/Payload/LiveContainer.app"
+          FRAMEWORK="$APP/Frameworks/LiveContainerSwiftUI.framework"
+          BUILT_APP="source/archive.xcarchive/Products/Applications/LiveContainer.app"
+          BUILT_BINARY="$BUILT_APP/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI"
+          TARGET_BINARY="$FRAMEWORK/LiveContainerSwiftUI"
+
+          test -d "$APP"
+          test -f "$TARGET_BINARY"
+          test -f "$BUILT_BINARY"
+          test -f "$APP/Frameworks/SideStoreApp.framework/SideStore"
+          test -f "$APP/Frameworks/SideStoreSupport.framework/SideStoreSupport"
+          test -f "$APP/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension"
+
+          echo "Built framework architectures:"
+          lipo -archs "$BUILT_BINARY"
+          cp "$TARGET_BINARY" package/LiveContainerSwiftUI.original
+          cp "$BUILT_BINARY" "$TARGET_BINARY"
+
+          # Re-sign only the changed framework, then refresh the host app's seal.
+          # No --deep option is used: nested SideStore/framework/extension signatures are not re-signed.
+          codesign --force --sign - --timestamp=none "$FRAMEWORK"
+
+          ldid -e "$APP/LiveContainer" > package/entitlements.plist 2>/dev/null || true
+          if grep -q '<plist' package/entitlements.plist; then
+            codesign --force --sign - --timestamp=none \
+              --entitlements package/entitlements.plist "$APP"
+          else
+            codesign --force --sign - --timestamp=none "$APP"
+          fi
+
+          codesign --verify --strict --verbose=2 "$FRAMEWORK"
+          codesign --verify --strict --verbose=2 "$APP"
+          echo "Only the LiveContainerSwiftUI executable and required code-signature seals were refreshed."
+
+      - name: Prove SideStore and every unrelated app component are unchanged
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+
+          pristine = Path("package/pristine/Payload/LiveContainer.app")
+          current = Path("package/original/Payload/LiveContainer.app")
+
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          def files(root):
+              return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+
+          # SideStore payloads must be byte-for-byte identical to the supplied base IPA.
+          side_paths = [
+              "Frameworks/SideStoreApp.framework",
+              "Frameworks/SideStoreSupport.framework",
+              "PlugIns/LiveWidgetExtension.appex",
+          ]
+          for rel in side_paths:
+              src = pristine / rel
+              dst = current / rel
+              if not src.exists() or not dst.exists():
+                  raise SystemExit(f"Missing SideStore component: {rel}")
+              source_files = files(src)
+              target_files = files(dst)
+              if source_files != target_files:
+                  raise SystemExit(f"File set changed inside {rel}")
+              for item in source_files:
+                  if digest(src / item) != digest(dst / item):
+                      raise SystemExit(f"SideStore bytes changed: {rel}/{item}")
+          print("PASS: SideStoreApp, SideStoreSupport and the SideStore widget are byte-for-byte unchanged.")
+
+          # Only the modified framework executable and mandatory signature metadata may differ.
+          allowed_prefixes = (
+              "_CodeSignature/",
+              "Frameworks/LiveContainerSwiftUI.framework/_CodeSignature/",
+          )
+          allowed_files = {
+              "LiveContainer",
+              "Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI",
+          }
+          original_files, current_files = files(pristine), files(current)
+          ignored = lambda rel: rel in allowed_files or any(rel.startswith(p) for p in allowed_prefixes)
+          if {p for p in original_files if not ignored(p)} != {p for p in current_files if not ignored(p)}:
+              raise SystemExit("Unexpected file addition/removal outside the allowed signature and UI binary paths.")
+          for rel in sorted(p for p in original_files if not ignored(p)):
+              if digest(pristine / rel) != digest(current / rel):
+                  raise SystemExit(f"Unrelated app payload changed: {rel}")
+          print("PASS: every other app payload file is unchanged.")
+          PY
+
+      - name: Package and validate the final IPA
+        run: |
+          set -euo pipefail
+          (cd package/original && zip -qry ../output/LiveContainer+SideStore-HomeGrid.ipa Payload)
+          unzip -t package/output/LiveContainer+SideStore-HomeGrid.ipa | tail -n 2
+          shasum -a 256 package/output/LiveContainer+SideStore-HomeGrid.ipa
+          ls -lh package/output/LiveContainer+SideStore-HomeGrid.ipa
+
+      - name: Upload the grid IPA and diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-SideStore-HomeGrid
+          path: |
+            package/output/LiveContainer+SideStore-HomeGrid.ipa
+            source/build-xcodebuild.log
+          if-no-files-found: error
+          retention-days: 14
