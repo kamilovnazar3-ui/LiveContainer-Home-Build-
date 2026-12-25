@@ -470,10 +470,12 @@ enum LCCustomAppIconStore {
     private static func identity(for appInfo: LCAppInfo) -> String {
         let scope = appInfo.isShared ? "shared" : "local"
         let bundle = appInfo.bundleIdentifier() ?? "unknown"
-        let path = String(describing: appInfo.relativeBundlePath)
-        return "\(scope)_\(bundle)_\(path)"
+        let path = appInfo.relativeBundlePath ?? "unknown"
+        let raw = Data("\(scope)|\(bundle)|\(path)".utf8).base64EncodedString()
+        return raw
+            .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: ":", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 
     private static func fileURL(for appInfo: LCAppInfo) -> URL {
