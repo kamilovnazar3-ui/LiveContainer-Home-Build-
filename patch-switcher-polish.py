@@ -98,7 +98,7 @@ replace_once(
         self.windowHostingView.layoutIfNeeded()
         appView.layoutIfNeeded()
 
-        let hostView = self.windowHostingView
+        let hostView = hostWindow
         let cropRect = appView.convert(appView.bounds, to: hostView).intersection(hostView.bounds)
         guard cropRect.width > 1, cropRect.height > 1 else { return }
 
