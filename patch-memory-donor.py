@@ -376,7 +376,6 @@ replace_once(
             if (readyError || pids.count == 0) {
                 starting = NO;
                 NSLog(@"[LCMemory] donor launch failed: %@", readyError.localizedDescription);
-                [donor failWithError:LCProcessError(readyError.localizedDescription ?: @"Memory donor launch failed")];
                 return;
             }
             donor.pid = pids.firstObject.intValue;
