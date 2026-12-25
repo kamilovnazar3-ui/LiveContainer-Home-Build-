@@ -1109,7 +1109,7 @@ replace_once(
                     CFNotificationCenterGetDarwinNotifyCenter(),
                     Unmanaged.passUnretained(self).toOpaque(),
                     { _, _, name, _, _ in
-                        let event = name.map { $0 as String } ?? "unknown"
+                        let event = name.map { String(describing: $0) } ?? "unknown"
                         DispatchQueue.main.async {
                             LCTripleTapFileLogger.append("Guest: \(event)")
                         }
