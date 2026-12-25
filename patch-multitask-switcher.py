@@ -239,6 +239,74 @@ replace_once(
     "expose switcher while dock is collapsed"
 )
 
+replace_once(
+    """    private var switcherHostingController: UIHostingController<AnyView>?
+""",
+    """    private var switcherHostingController: UIHostingController<AnyView>?
+    private var switcherPreviousAppUUID: String?
+""",
+    "remember the foreground app before presenting the switcher"
+)
+
+replace_once(
+    """            // Capture previews before minimizing; minimized remote views may no longer render.
+            var previews: [String: UIView] = [:]
+""",
+    """            self.switcherPreviousAppUUID = self.apps.first(where: { app in
+                guard let view = app.view else { return false }
+                return !view.isHidden && view.alpha > 0.1
+            })?.appUUID
+
+            // Capture previews before minimizing; minimized remote views may no longer render.
+            var previews: [String: UIView] = [:]
+""",
+    "capture the foreground app before minimizing"
+)
+
+replace_once(
+    """    @objc public func dismissAppSwitcher() {
+        DispatchQueue.main.async {
+            self.switcherHostingController?.view.removeFromSuperview()
+            self.switcherPreviews.removeAll()
+        }
+    }
+
+    @objc public func switchToAppFromSwitcher(_ appUUID: String) {
+        dismissAppSwitcher()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            _ = self.bringMultitaskViewToFront(uuid: appUUID)
+        }
+    }
+""",
+    """    @objc public func dismissAppSwitcher() {
+        dismissAppSwitcher(restorePrevious: true)
+    }
+
+    private func dismissAppSwitcher(restorePrevious: Bool) {
+        DispatchQueue.main.async {
+            let previousUUID = self.switcherPreviousAppUUID
+            self.switcherPreviousAppUUID = nil
+            self.switcherHostingController?.view.removeFromSuperview()
+            self.switcherPreviews.removeAll()
+
+            if restorePrevious, let previousUUID {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    _ = self.bringMultitaskViewToFront(uuid: previousUUID)
+                }
+            }
+        }
+    }
+
+    @objc public func switchToAppFromSwitcher(_ appUUID: String) {
+        dismissAppSwitcher(restorePrevious: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            _ = self.bringMultitaskViewToFront(uuid: appUUID)
+        }
+    }
+""",
+    "restore previous app when switcher is dismissed"
+)
+
 # Swift 6 rejects IteratorProtocol.makeIterator in this async context.
 # FileManager.DirectoryEnumerator is synchronous, so iterate it explicitly.
 storage = root / "LiveContainerSwiftUI/Models/LCStorageManagementModel.swift"
