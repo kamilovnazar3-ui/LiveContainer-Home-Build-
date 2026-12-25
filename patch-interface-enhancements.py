@@ -179,6 +179,32 @@ print("Created LiveContainerSwiftUI/Utilities/LCInterfaceWallpaperBackground.swi
 import UIKit
 import QuartzCore
 
+struct LCHideScrollContentBackgroundCompatibility: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.scrollContentBackground(.hidden)
+        } else {
+            content
+        }
+    }
+}
+
+struct LCTabBarBackgroundCompatibility: ViewModifier {
+    let isAMOLED: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content
+                .toolbarBackground(isAMOLED ? Color.black : Color.clear, for: .tabBar)
+                .toolbarBackground(isAMOLED ? Visibility.visible : Visibility.automatic, for: .tabBar)
+        } else {
+            content
+        }
+    }
+}
+
 struct LCHighRefreshRateBridge: UIViewControllerRepresentable {
     let enabled: Bool
 
@@ -243,7 +269,7 @@ replace_once(
     @AppStorage("LCHighRefreshRate", store: LCUtils.appGroupUserDefault) private var highRefreshRate = true
     @AppStorage("LCWallpaperEnabled", store: LCUtils.appGroupUserDefault) private var wallpaperEnabled = false
     @AppStorage("LCWallpaperRevision", store: LCUtils.appGroupUserDefault) private var wallpaperRevision = 0
-    @State private var wallpaperSelection: PhotosPickerItem?
+    @State private var wallpaperPickerPresented = false
     @State private var wallpaperError = ""
     @State private var wallpaperErrorShown = false''',
     "add stored display and wallpaper settings"
@@ -266,7 +292,9 @@ replace_once(
                     Text("Requests the highest refresh rate supported by the display. iOS may lower it for power, heat or app scheduling.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    PhotosPicker(selection: $wallpaperSelection, matching: .images) {
+                    Button {
+                        wallpaperPickerPresented = true
+                    } label: {
                         Label("Choose wallpaper from Photos", systemImage: "photo")
                     }
                     if wallpaperEnabled {
@@ -288,9 +316,10 @@ replace_once(
     '''        }
         .navigationViewStyle(StackNavigationViewStyle())''',
     '''        }
-        .onChange(of: wallpaperSelection) { item in
-            guard let item else { return }
-            Task { await saveInterfaceWallpaper(from: item) }
+        .sheet(isPresented: $wallpaperPickerPresented) {
+            LCWallpaperPhotoPicker(isPresented: $wallpaperPickerPresented) { image in
+                saveInterfaceWallpaper(image)
+            }
         }
         .alert("Wallpaper", isPresented: $wallpaperErrorShown) {
             Button("OK", role: .cancel) {}
@@ -303,14 +332,8 @@ replace_once(
 replace_once(
     settings,
     '''    func handleURL(url: URL) {''',
-    '''    @MainActor
-    private func saveInterfaceWallpaper(from item: PhotosPickerItem) async {
+    '''    private func saveInterfaceWallpaper(_ image: UIImage) {
         do {
-            guard let data = try await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: data) else {
-                throw NSError(domain: "LCWallpaper", code: 1, userInfo: [NSLocalizedDescriptionKey: "The selected photo could not be decoded."])
-            }
-
             let maxDimension: CGFloat = 3000
             let scale = min(1, maxDimension / max(image.size.width, image.size.height))
             let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
@@ -333,6 +356,56 @@ replace_once(
     func handleURL(url: URL) {''',
     "save and resize the selected wallpaper"
 )
+
+# PHPickerViewController exists on iOS 14+, so keep the wallpaper picker compatible with the project's iOS 15 minimum.
+settings.write_text(settings.read_text() + r"""
+
+private struct LCWallpaperPhotoPicker: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    let onImagePicked: (UIImage) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var configuration = PHPickerConfiguration(photoLibrary: .shared())
+        configuration.filter = .images
+        configuration.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: PHPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        private let parent: LCWallpaperPhotoPicker
+
+        init(parent: LCWallpaperPhotoPicker) {
+            self.parent = parent
+        }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            guard let provider = results.first?.itemProvider,
+                  provider.canLoadObject(ofClass: UIImage.self) else {
+                parent.isPresented = false
+                return
+            }
+
+            provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let image = object as? UIImage {
+                        self.parent.onImagePicked(image)
+                    }
+                    self.parent.isPresented = false
+                }
+            }
+        }
+    }
+}
+""")
 
 # The detached switcher has its own SwiftUI host, so synchronize its appearance too.
 dock = root / "LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift"
@@ -374,8 +447,7 @@ replace_once(
             LCHighRefreshRateBridge(enabled: highRefreshRate)
                 .frame(width: 0, height: 0)
         }
-        .toolbarBackground(interfaceTheme == "amoled" ? Color.black : Color.clear, for: .tabBar)
-        .toolbarBackground(interfaceTheme == "amoled" ? .visible : .automatic, for: .tabBar)
+        .modifier(LCTabBarBackgroundCompatibility(isAMOLED: interfaceTheme == "amoled"))
         .onAppear { applyTabBarAppearance() }
         .onChange(of: interfaceTheme) { _ in applyTabBarAppearance() }
         .downloadAlert(helper: downloadHelper)''',
@@ -431,7 +503,7 @@ replace_once(
 replace_once(
     settings,
     '''            .navigationBarTitle("lc.tabView.settings".loc)''',
-    '''            .scrollContentBackground(.hidden)
+    '''            .modifier(LCHideScrollContentBackgroundCompatibility())
             .background(interfaceTheme == "amoled" ? Color.black : Color.clear)
             .navigationBarTitle("lc.tabView.settings".loc)''',
     "apply an opaque AMOLED surface to the Settings form"
@@ -448,7 +520,7 @@ replace_once(
     '''            .navigationBarProgressBar(show:$installprogressVisible, progress: $installProgressPercentage)
             .coordinateSpace(name: "scroll")''',
     '''            .navigationBarProgressBar(show:$installprogressVisible, progress: $installProgressPercentage)
-            .scrollContentBackground(.hidden)
+            .modifier(LCHideScrollContentBackgroundCompatibility())
             .background(LCInterfaceWallpaperBackground())
             .coordinateSpace(name: "scroll")''',
     "apply selected wallpaper to the app library background"
