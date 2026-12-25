@@ -56,7 +56,7 @@ replace_once(
         guard isDockEnabled(), !apps.isEmpty else { return }
 
         DispatchQueue.main.async {
-            guard let window = self.keyWindow else { return }
+            guard let window = FloatingAssistiveTouchController.shared.overlayWindow else { return }
 
             // Capture previews before minimizing; minimized remote views may no longer render.
             var previews: [String: UIView] = [:]
@@ -78,9 +78,10 @@ replace_once(
 
             guard let controller = self.switcherHostingController else { return }
             controller.view.frame = window.bounds
-            if controller.view.superview !== window {
+            let overlayRoot = window.rootViewController?.view ?? window
+            if controller.view.superview !== overlayRoot {
                 controller.view.removeFromSuperview()
-                window.addSubview(controller.view)
+                overlayRoot.addSubview(controller.view)
             }
             controller.view.layer.zPosition = CGFloat.greatestFiniteMagnitude
         }
@@ -523,10 +524,10 @@ replace_once(
         NotificationCenter.default.addObserver(
 """,
     """        setupDockView()
-        FloatingAssistiveTouchController.shared.install(in: keyWindow!)
+        FloatingAssistiveTouchController.shared.start()
         NotificationCenter.default.addObserver(
 """,
-    "install floating AssistiveTouch control"
+    "start scene-aware floating AssistiveTouch overlay"
 )
 
 replace_once(
@@ -547,82 +548,173 @@ replace_once(
 
 dock.write_text(dock.read_text() + r'''
 
-// MARK: - Compact floating AssistiveTouch control
+// MARK: - Scene-aware pass-through AssistiveTouch overlay
+
+final class MultitaskPassThroughWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let hit = super.hitTest(point, with: event) else { return nil }
+        if hit === rootViewController?.view { return nil }
+        return hit
+    }
+}
 
 @available(iOS 16.0, *)
 final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDelegate {
     static let shared = FloatingAssistiveTouchController()
-    private weak var window: UIWindow?
+
+    private(set) var overlayWindow: MultitaskPassThroughWindow?
+    private weak var installedScene: UIWindowScene?
     private var control: AssistiveTouchDotView?
     private var fadeWorkItem: DispatchWorkItem?
+    private var isObservingLifecycle = false
+
     private let controlSize: CGFloat = 28
     private let fadeDelay: TimeInterval = 4
     private let fadedAlpha: CGFloat = 0.07
+    private let positionKey = "LCFloatingAssistiveTouchCenter"
 
-    func install(in window: UIWindow) {
+    func start() {
+        if !isObservingLifecycle {
+            isObservingLifecycle = true
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(sceneLifecycleChanged(_:)),
+                name: UIScene.didActivateNotification,
+                object: nil
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(sceneLifecycleChanged(_:)),
+                name: UIScene.willEnterForegroundNotification,
+                object: nil
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(applicationDidBecomeActive(_:)),
+                name: UIApplication.didBecomeActiveNotification,
+                object: nil
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(deviceOrientationChanged(_:)),
+                name: UIDevice.orientationDidChangeNotification,
+                object: nil
+            )
+        }
+        installForActiveScene()
+    }
+
+    @objc private func sceneLifecycleChanged(_ notification: Notification) {
+        installForActiveScene(preferredScene: notification.object as? UIWindowScene)
+    }
+
+    @objc private func applicationDidBecomeActive(_ notification: Notification) {
+        installForActiveScene()
+    }
+
+    @objc private func deviceOrientationChanged(_ notification: Notification) {
         DispatchQueue.main.async {
-            self.window = window
-            guard self.control == nil else {
+            guard let window = self.overlayWindow, let control = self.control else { return }
+            control.center = self.clamped(control.center, in: window.bounds)
+            self.bringToFront()
+        }
+    }
+
+    private func installForActiveScene(preferredScene: UIWindowScene? = nil) {
+        DispatchQueue.main.async {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let scene = preferredScene.flatMap { $0.activationState == .foregroundActive ? $0 : nil }
+                ?? scenes.first(where: { $0.activationState == .foregroundActive })
+            guard let scene else { return }
+
+            if self.installedScene === scene,
+               let window = self.overlayWindow,
+               !window.isHidden {
                 self.bringToFront()
-                self.scheduleFade()
                 return
             }
-            let dot = AssistiveTouchDotView(frame: CGRect(x: 0, y: 0,
-                width: self.controlSize, height: self.controlSize))
-            dot.accessibilityLabel = "Multitasking"
-            dot.layer.shadowColor = UIColor.black.cgColor
-            dot.layer.shadowOpacity = 0.28
-            dot.layer.shadowRadius = 4
-            dot.layer.shadowOffset = CGSize(width: 0, height: 1)
 
-            let saved = LCUtils.appGroupUserDefault.string(forKey: "LCFloatingAssistiveTouchCenter")
-            let values = saved?.split(separator: ",").compactMap { Double($0) } ?? []
-            let initial = values.count == 2
-                ? CGPoint(x: values[0], y: values[1])
-                : CGPoint(x: window.bounds.width - 30, y: window.bounds.midY)
-            dot.center = self.clamped(initial, in: window.bounds)
+            self.overlayWindow?.isHidden = true
+            let window = MultitaskPassThroughWindow(windowScene: scene)
+            window.frame = scene.coordinateSpace.bounds
+            window.backgroundColor = .clear
+            window.isOpaque = false
+            window.windowLevel = .normal + 1
+            let root = UIViewController()
+            root.view.backgroundColor = .clear
+            root.view.isOpaque = false
+            window.rootViewController = root
+            self.overlayWindow = window
+            self.installedScene = scene
+            window.isHidden = false
 
-            let single = UITapGestureRecognizer(target: self, action: #selector(self.singleTap))
-            single.numberOfTapsRequired = 1
-            let double = UITapGestureRecognizer(target: self, action: #selector(self.doubleTap))
-            double.numberOfTapsRequired = 2
-            single.require(toFail: double)
-            let pan = UIPanGestureRecognizer(target: self, action: #selector(self.pan(_:)))
-            pan.delegate = self
-            dot.addGestureRecognizer(single)
-            dot.addGestureRecognizer(double)
-            dot.addGestureRecognizer(pan)
-            window.addSubview(dot)
+            let dot = self.control ?? AssistiveTouchDotView(
+                frame: CGRect(x: 0, y: 0, width: self.controlSize, height: self.controlSize)
+            )
+            self.configureGestures(on: dot)
+            let center = self.savedCenter(in: window.bounds)
+            dot.center = self.clamped(center, in: window.bounds)
+            dot.alpha = 1
+            root.view.addSubview(dot)
             self.control = dot
             self.bringToFront()
             self.scheduleFade()
         }
     }
 
-    func show() {
-        DispatchQueue.main.async {
-            self.bringToFront()
-            self.revealAndFadeLater()
-        }
+    private func configureGestures(on dot: AssistiveTouchDotView) {
+        guard dot.gestureRecognizers?.isEmpty ?? true else { return }
+
+        let single = UITapGestureRecognizer(target: self, action: #selector(singleTap))
+        single.numberOfTapsRequired = 1
+        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap))
+        double.numberOfTapsRequired = 2
+        single.require(toFail: double)
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
+        pan.delegate = self
+        dot.addGestureRecognizer(single)
+        dot.addGestureRecognizer(double)
+        dot.addGestureRecognizer(pan)
     }
 
-    private func bringToFront() {
-        guard let window, let control else { return }
-        if control.superview !== window {
-            control.removeFromSuperview()
-            window.addSubview(control)
-        } else {
-            window.bringSubviewToFront(control)
+    private func savedCenter(in bounds: CGRect) -> CGPoint {
+        guard let saved = LCUtils.appGroupUserDefault.string(forKey: positionKey) else {
+            return CGPoint(x: bounds.maxX - 30, y: bounds.midY)
         }
+        let values = saved.split(separator: ",").compactMap { Double($0) }
+        guard values.count == 2 else {
+            return CGPoint(x: bounds.maxX - 30, y: bounds.midY)
+        }
+        return CGPoint(x: values[0], y: values[1])
     }
 
     private func clamped(_ point: CGPoint, in bounds: CGRect) -> CGPoint {
         let half = controlSize / 2
-        return CGPoint(x: min(max(point.x, bounds.minX + half), bounds.maxX - half),
-                       y: min(max(point.y, bounds.minY + half), bounds.maxY - half))
+        return CGPoint(
+            x: min(max(point.x, bounds.minX + half), bounds.maxX - half),
+            y: min(max(point.y, bounds.minY + half), bounds.maxY - half)
+        )
     }
 
-    private func revealAndFadeLater() {
+    private func bringToFront() {
+        guard let root = overlayWindow?.rootViewController?.view, let control else { return }
+        if control.superview !== root {
+            control.removeFromSuperview()
+            root.addSubview(control)
+        } else {
+            root.bringSubviewToFront(control)
+        }
+    }
+
+    func show() {
+        DispatchQueue.main.async {
+            self.installForActiveScene()
+            self.revealAndScheduleFade()
+        }
+    }
+
+    private func revealAndScheduleFade() {
         fadeWorkItem?.cancel()
         UIView.animate(withDuration: 0.16) { self.control?.alpha = 1 }
         scheduleFade()
@@ -631,54 +723,62 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
     private func scheduleFade() {
         fadeWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
-            UIView.animate(withDuration: 0.55) {
-                self?.control?.alpha = self?.fadedAlpha ?? 0.07
-            }
+            guard let control = self?.control else { return }
+            UIView.animate(withDuration: 0.55) { control.alpha = self?.fadedAlpha ?? 0.07 }
         }
         fadeWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + fadeDelay, execute: item)
     }
 
     @objc private func singleTap() {
-        revealAndFadeLater()
+        revealAndScheduleFade()
         let manager = MultitaskDockManager.shared
-        guard let foregroundView = manager.windowHostingView.subviews.reversed().first(where: {
-            !$0.isHidden && $0.alpha > 0.1
-        }), let controller = foregroundView._viewDelegate() as? DecoratedAppSceneViewController else { return }
+        guard let foreground = manager.apps.reversed().first(where: { app in
+            guard let view = app.view else { return false }
+            return view.window != nil && !view.isHidden && view.alpha > 0.1
+        }), let view = foreground.view,
+           let controller = view._viewDelegate() as? DecoratedAppSceneViewController else { return }
         controller.minimizeWindow()
     }
 
     @objc private func doubleTap() {
-        revealAndFadeLater()
-        bringToFront()
+        revealAndScheduleFade()
         MultitaskDockManager.shared.showAppSwitcher()
     }
 
     @objc private func pan(_ gesture: UIPanGestureRecognizer) {
-        guard let window, let control else { return }
+        guard let window = overlayWindow, let control else { return }
         switch gesture.state {
         case .began:
             fadeWorkItem?.cancel()
             UIView.animate(withDuration: 0.12) { control.alpha = 1 }
         case .changed:
             let delta = gesture.translation(in: window)
-            control.center = clamped(CGPoint(x: control.center.x + delta.x,
-                                             y: control.center.y + delta.y), in: window.bounds)
+            control.center = clamped(
+                CGPoint(x: control.center.x + delta.x, y: control.center.y + delta.y),
+                in: window.bounds
+            )
             gesture.setTranslation(.zero, in: window)
         case .ended, .cancelled, .failed:
             let center = clamped(control.center, in: window.bounds)
             control.center = center
-            LCUtils.appGroupUserDefault.set("\(center.x),\(center.y)",
-                                            forKey: "LCFloatingAssistiveTouchCenter")
+            LCUtils.appGroupUserDefault.set("\(center.x),\(center.y)", forKey: positionKey)
             scheduleFade()
         default:
             break
         }
     }
 
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
         true
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+        fadeWorkItem?.cancel()
     }
 }
 
@@ -687,7 +787,12 @@ private final class AssistiveTouchDotView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = true
         isAccessibilityElement = true
+        accessibilityLabel = "Multitasking"
         accessibilityTraits = .button
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.28
+        layer.shadowRadius = 4
+        layer.shadowOffset = CGSize(width: 0, height: 1)
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
@@ -701,8 +806,9 @@ private final class AssistiveTouchDotView: UIView {
         context.setLineWidth(1)
         context.strokeEllipse(in: outer.insetBy(dx: 2, dy: 2))
         context.setFillColor(UIColor.white.cgColor)
-        context.fillEllipse(in: CGRect(x: outer.midX - 4.2, y: outer.midY - 4.2,
-                                       width: 8.4, height: 8.4))
+        context.fillEllipse(in: CGRect(
+            x: outer.midX - 4.2, y: outer.midY - 4.2, width: 8.4, height: 8.4
+        ))
     }
 }
 ''')
