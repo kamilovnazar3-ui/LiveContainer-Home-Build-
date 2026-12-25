@@ -152,17 +152,15 @@ struct LCInterfaceWallpaperBackground: View {
     var body: some View {
         GeometryReader { geometry in
             Group {
-                if enabled, let image = UIImage(contentsOfFile: wallpaperURL.path) {
+                if theme == "amoled" {
+                    Color.black
+                } else if enabled, let image = UIImage(contentsOfFile: wallpaperURL.path) {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .clipped()
-                        .overlay {
-                            Color.black.opacity(theme == "amoled" ? 0.58 : 0.16)
-                        }
-                } else if theme == "amoled" {
-                    Color.black
+                        .overlay { Color.black.opacity(0.16) }
                 } else {
                     Color.clear
                 }
@@ -207,10 +205,11 @@ struct LCHighRefreshRateBridge: UIViewControllerRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self,
                       let screen = self.view.window?.windowScene?.screen else { return }
-                let maximum = Float(min(screen.maximumFramesPerSecond, 120))
-                let preferred = self.enabled ? maximum : min(maximum, 60)
-                let minimum = self.enabled && maximum >= 120 ? 80 : min(30, preferred)
-                let range = CAFrameRateRange(minimum: minimum, maximum: maximum, preferred: preferred)
+                let deviceMaximum = Float(min(screen.maximumFramesPerSecond, 120))
+                let requestedMaximum = self.enabled ? deviceMaximum : min(deviceMaximum, 60)
+                let preferred = requestedMaximum
+                let minimum = self.enabled && requestedMaximum >= 120 ? 80 : min(30, requestedMaximum)
+                let range = CAFrameRateRange(minimum: minimum, maximum: requestedMaximum, preferred: preferred)
 
                 var current: UIViewController? = self
                 while let controller = current {
@@ -396,14 +395,23 @@ replace_once(
             UITabBar.appearance().isTranslucent = false
             UITableView.appearance().backgroundColor = .black
             UICollectionView.appearance().backgroundColor = .black
-            UINavigationBar.appearance().barTintColor = .black
         } else {
             tab.configureWithDefaultBackground()
             UITabBar.appearance().isTranslucent = true
             UITableView.appearance().backgroundColor = nil
             UICollectionView.appearance().backgroundColor = nil
-            UINavigationBar.appearance().barTintColor = nil
         }
+        let navigation = UINavigationBarAppearance()
+        if amoled {
+            navigation.configureWithOpaqueBackground()
+            navigation.backgroundColor = .black
+            navigation.shadowColor = .clear
+        } else {
+            navigation.configureWithDefaultBackground()
+        }
+        UINavigationBar.appearance().standardAppearance = navigation
+        UINavigationBar.appearance().scrollEdgeAppearance = navigation
+        UINavigationBar.appearance().compactAppearance = navigation
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
     }
