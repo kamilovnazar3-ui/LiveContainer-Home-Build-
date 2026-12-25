@@ -21,12 +21,13 @@ workflows:
       - name: Validate patch scripts before touching source
         script: |
           set -euo pipefail
-          python3 -m py_compile "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/patch-switcher-polish.py" "$CM_BUILD_DIR/patch-memory-donor.py"
+          python3 -m py_compile "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/patch-home-screen.py" "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/patch-switcher-polish.py" "$CM_BUILD_DIR/patch-memory-donor.py"
 
       - name: Apply the app-list grid patch
         script: |
           set -euo pipefail
           python3 "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/LiveContainer"
+          python3 "$CM_BUILD_DIR/patch-home-screen.py" "$CM_BUILD_DIR/LiveContainer"
           python3 "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/LiveContainer"
           python3 "$CM_BUILD_DIR/patch-switcher-polish.py" "$CM_BUILD_DIR/LiveContainer"
           python3 -m py_compile "$CM_BUILD_DIR/patch-memory-donor.py"
@@ -37,6 +38,8 @@ workflows:
             'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift' \
             'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppSkeletonBanner.swift' \
             'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift' \
+            'LiveContainerSwiftUI/Views/LCTabView.swift' \
+            'LiveContainerSwiftUI/Utilities/Shared.swift' \
             'LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift' \
             'LiveContainerSwiftUI/App/LiveContainerSwiftUIApp.swift' \
             'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift' \
