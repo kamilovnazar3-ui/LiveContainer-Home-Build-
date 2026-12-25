@@ -76,7 +76,7 @@ end = source.index(end_marker, start)
 if end <= start:
     raise SystemExit("Strata deck section markers are out of order")
 
-// Plain-text diagnostics are written by the host process into Documents.
+deck_section = r'''// Plain-text diagnostics are written by the host process into Documents.
 // Keep this helper because the persistent edge-handle controller imports guest
 // diagnostic lines when it becomes active.
 private enum LCTripleTapFileLogger {
@@ -128,7 +128,7 @@ private enum LCTripleTapFileLogger {
     }
 }
 
-deck_section = r'''// MARK: - Strata-style stacked app switcher deck
+// MARK: - Strata-style stacked app switcher deck
 //
 // Ported to SwiftUI for LiveContainer. Card geometry, depth, header fade,
 // horizontal browsing and vertical card dismissal follow Strata's deck model.
