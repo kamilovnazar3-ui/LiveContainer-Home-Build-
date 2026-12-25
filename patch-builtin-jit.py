@@ -22,26 +22,23 @@ def copy_file(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, destination)
 
-# Use the upstream StikJIT implementation pinned in the build workflow.
-for source in sorted((stikjit / "Sources").glob("*.swift")):
-    copy_file(source, root / "ShareExtension" / "StikJIT" / source.name)
-
-for name in ("universal.js", "legacy.js"):
-    copy_file(stikjit / "Resources" / name, root / "ShareExtension" / name)
+# StikJIT is built as its official XCFramework by the CI workflow.
+# The extension links the framework as a module; do not compile its private
+# Swift sources and static FFI archive directly into ShareExtension.
+if not (stikjit / "project.yml").is_file():
+    raise SystemExit(f"Pinned StikJIT project.yml is missing: {stikjit}")
+framework = root / "Vendor" / "StikJIT" / "StikJIT.xcframework" / "ios-arm64" / "StikJIT.framework"
+if not (framework / "StikJIT").is_file():
+    raise SystemExit(
+        "StikJIT.xcframework must be built before applying this patch: "
+        f"{framework}"
+    )
 
 vendor = root / "Vendor" / "StikJIT"
-for relative in (
-    "LICENSE",
-    "idevice/idevice.h",
-    "idevice/module.modulemap",
-    "idevice/libidevice_ffi.a",
-    "iokit/StikJITIOKit.h",
-    "iokit/module.modulemap",
-):
-    copy_file(stikjit / relative, vendor / relative)
-
+copy_file(stikjit / "LICENSE", vendor / "LICENSE")
 (vendor / "UPSTREAM.txt").write_text(
-    "https://github.com/StikDebug/StikJIT\n32287268fa5824f9edce4cb359f5833ce0cf7b00\n"
+    "https://github.com/StikDebug/StikJIT\\n"
+    "32287268fa5824f9edce4cb359f5833ce0cf7b00\\n"
 )
 
 # Copy the Strata app-side coordinator, pairing validation and handoff protocol.
@@ -63,6 +60,11 @@ for relative in (
     copy_file(strata / "MultitaskSupport/StrataGuestAcknowledgement.h",
               root / "LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h")
 
+copy_file(
+    strata / "MultitaskSupport/StrataGuestAcknowledgement.h",
+    root / "LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h"
+)
+
 # The copied setup view should only expose the requested JIT and diagnostics sections.
 setup_view = root / "LiveContainerSwiftUI/Views/LiveBoardJITSetup.swift"
 replace_once(
@@ -78,17 +80,26 @@ replace_once(
     "adapt setup instructions for LiveContainer guest windows"
 )
 
-# Link the static idevice archive and the frameworks required by the StikJIT helper code.
+worker = root / "ShareExtension/StrataJITWorker.swift"
+replace_once(
+    worker,
+    "import Foundation\\n",
+    "import Foundation\\nimport StikJIT\\n",
+    "import the prebuilt StikJIT XCFramework into the helper extension"
+)
+
+# Link the prebuilt XCFramework into the helper extension. Its own framework
+# build owns idevice FFI and IOKit linkage; the host app does not link these APIs.
 xcconfig = root / "xcconfigs/ShareExtension.xcconfig"
 xcconfig.write_text(xcconfig.read_text().rstrip() + """
 
-SWIFT_INCLUDE_PATHS = $(inherited) $(SRCROOT)/Vendor/StikJIT/idevice $(SRCROOT)/Vendor/StikJIT/iokit
-HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/Vendor/StikJIT/idevice $(SRCROOT)/Vendor/StikJIT/iokit
-LIBRARY_SEARCH_PATHS = $(inherited) $(SRCROOT)/Vendor/StikJIT/idevice
-OTHER_LDFLAGS = $(inherited) -Wl,-hidden-lidevice_ffi -framework JavaScriptCore -framework Network -framework Security -framework CFNetwork -framework SystemConfiguration -framework IOKit
+FRAMEWORK_SEARCH_PATHS = $(inherited) $(SRCROOT)/Vendor/StikJIT/StikJIT.xcframework/ios-arm64
+OTHER_LDFLAGS = $(inherited) -framework StikJIT
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+IPHONEOS_DEPLOYMENT_TARGET = 17.4
 DEAD_CODE_STRIPPING = YES
 """)
-print("Configured StikJIT native dependencies for ShareExtension.")
+print("Configured ShareExtension to link the StikJIT XCFramework.")
 
 # Add the helper-facing API to LCUtils.
 utils_h = root / "LiveContainerSwiftUI/Utilities/LCUtils.h"
