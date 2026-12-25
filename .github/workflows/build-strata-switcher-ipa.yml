@@ -123,8 +123,6 @@ jobs:
             'LiveContainerSwiftUI/Utilities/LCUtils.h' \
             'LiveContainerSwiftUI/Utilities/LCUtils.m' \
             'LiveContainerSwiftUI/Models/LCAppModel.swift' \
-            'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift' \
-            'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift' \
             'LiveContainerSwiftUI/Views/LiveBoardBuiltInJIT.swift' \
             'LiveContainerSwiftUI/Views/LiveBoardJITSetup.swift' \
             'LiveContainerSwiftUI/Views/StrataPairingRecord.swift' \
