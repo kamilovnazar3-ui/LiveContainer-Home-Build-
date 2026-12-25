@@ -100,9 +100,11 @@ replace_once(
                 .tabItem { Image(systemName: "gearshape.fill") }
                 .tag(LCTabIdentifier.settings)
 
-            Color.clear
-                .tabItem { Image(systemName: "plus.app.fill") }
-                .tag(LCTabIdentifier.install)
+            if DataManager.shared.model.multiLCStatus != 2 {
+                Color.clear
+                    .tabItem { Image(systemName: "plus.app.fill") }
+                    .tag(LCTabIdentifier.install)
+            }
 
             if DataManager.shared.model.multiLCStatus != 2 {
                 LCSourcesView()
@@ -536,6 +538,7 @@ replace_once(
     """        .onAppear { synchronizeInstalledApps() }
         .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }""",
     """        .navigationBarHidden(true)
+        .statusBarHidden(true)
         .onAppear { synchronizeInstalledApps() }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("LCCustomAppIconDidChange"))) { _ in
             iconRefresh += 1
