@@ -511,19 +511,19 @@ replace_once(
                     jitAlert.close(result: true)
                 },
                 progress: { message in
-                    jitLog += message + "\\n"
+                    self.jitLog += message + "\\n"
                 },
                 completion: { succeeded in
                     if !guestWasAttached {
-                        jitAlert.close(result: succeeded)
+                        self.jitAlert.close(result: succeeded)
                         if !succeeded {
-                            errorInfo = session.message + "\\n" + jitLog
-                            errorShow = true
+                            self.errorInfo = session.message + "\\n" + self.jitLog
+                            self.errorShow = true
                         }
                     } else if !succeeded {
                         kill(Int32(pid), SIGTERM)
-                        errorInfo = session.message
-                        errorShow = true
+                        self.errorInfo = session.message
+                        self.errorShow = true
                     }
                 }
             )
