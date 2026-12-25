@@ -394,12 +394,18 @@ replace_once(
             tab.shadowColor = .clear
             UITabBar.appearance().isTranslucent = false
             UITableView.appearance().backgroundColor = .black
+            UITableViewCell.appearance().backgroundColor = .black
             UICollectionView.appearance().backgroundColor = .black
+            UICollectionViewCell.appearance().backgroundColor = .black
+            UIScrollView.appearance().backgroundColor = .black
         } else {
             tab.configureWithDefaultBackground()
             UITabBar.appearance().isTranslucent = true
             UITableView.appearance().backgroundColor = nil
+            UITableViewCell.appearance().backgroundColor = nil
             UICollectionView.appearance().backgroundColor = nil
+            UICollectionViewCell.appearance().backgroundColor = nil
+            UIScrollView.appearance().backgroundColor = nil
         }
         let navigation = UINavigationBarAppearance()
         if amoled {
@@ -421,6 +427,22 @@ replace_once(
 )
 
 # Apply the background only to the app library, not to the app previews or running guests.
+# Keep grouped settings rows and their scrolling surface fully black in AMOLED mode.
+replace_once(
+    settings,
+    '''            .navigationBarTitle("lc.tabView.settings".loc)''',
+    '''            .scrollContentBackground(.hidden)
+            .background(interfaceTheme == "amoled" ? Color.black : Color.clear)
+            .navigationBarTitle("lc.tabView.settings".loc)''',
+    "apply an opaque AMOLED surface to the Settings form"
+)
+replace_once(
+    settings,
+    '''                    .background(Color(UIColor.systemGroupedBackground))''',
+    '''                    .background(interfaceTheme == "amoled" ? Color.black : Color(UIColor.systemGroupedBackground))''',
+    "blacken the version row in AMOLED mode"
+)
+
 replace_once(
     app_list,
     '''            .navigationBarProgressBar(show:$installprogressVisible, progress: $installProgressPercentage)
