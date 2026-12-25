@@ -229,7 +229,7 @@ private struct LCHomeScreenView: View {
     }
 
     private var apps: [LCAppModel] {
-        allApps.filter { !$0.uiIsHidden }
+        allApps
     }
 
     private var storedPages: [[String]] {
@@ -339,34 +339,17 @@ private struct LCHomeScreenView: View {
         }
     }
 
-    @ViewBuilder
     private func appTile(_ app: LCAppModel, appID: String, pageIndex: Int) -> some View {
-        Button {
-            launch(app)
-        } label: {
-            VStack(spacing: 5) {
-                Image(uiImage: app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 58, height: 58)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .id(iconRefresh)
-                Text(app.displayName)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onDrag {
-            draggedAppID = appID
-            return NSItemProvider(object: appID as NSString)
-        }
-        .onDrop(of: [.text], isTargeted: nil) { _ in
-            moveDraggedApp(to: pageIndex, before: appID)
-        }
+        LCHomeScreenAppTile(
+            app: app,
+            appID: appID,
+            pageIndex: pageIndex,
+            draggedAppID: $draggedAppID,
+            darkModeIcon: darkModeIcon,
+            iconRefresh: iconRefresh,
+            onLaunch: launch,
+            onDrop: { page, target in moveDraggedApp(to: page, before: target) }
+        )
     }
 
     private func launch(_ app: LCAppModel) {
@@ -455,6 +438,49 @@ private struct LCHomeScreenView: View {
 
     private func save(_ pages: [[String]]) {
         pagesRaw = pages.map { $0.joined(separator: ",") }.joined(separator: ";")
+    }
+}
+
+private struct LCHomeScreenAppTile: View {
+    @ObservedObject var app: LCAppModel
+    let appID: String
+    let pageIndex: Int
+    @Binding var draggedAppID: String?
+    let darkModeIcon: Bool
+    let iconRefresh: Int
+    let onLaunch: (LCAppModel) -> Void
+    let onDrop: (Int, String?) -> Bool
+
+    @ViewBuilder
+    var body: some View {
+        if !app.uiIsHidden {
+            Button {
+                onLaunch(app)
+            } label: {
+                VStack(spacing: 5) {
+                    Image(uiImage: LCCustomAppIconStore.image(for: app.appInfo) ?? app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 58, height: 58)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .id(iconRefresh)
+                    Text(app.displayName)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onDrag {
+                draggedAppID = appID
+                return NSItemProvider(object: appID as NSString)
+            }
+            .onDrop(of: [.text], isTargeted: nil) {
+                onDrop(pageIndex, appID)
+            }
+        }
     }
 }
 """)
