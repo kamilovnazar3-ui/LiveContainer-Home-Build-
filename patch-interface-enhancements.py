@@ -239,7 +239,7 @@ import UIKit''',
 )
 replace_once(
     settings,
-    '''    @AppStorage("LCInterfaceTheme", store: LCUtils.appGroupUserDefault) private var interfaceTheme = "system" ''',
+    '''    @AppStorage("LCInterfaceTheme", store: LCUtils.appGroupUserDefault) private var interfaceTheme = "system"''',
     '''    @AppStorage("LCInterfaceTheme", store: LCUtils.appGroupUserDefault) private var interfaceTheme = "system"
     @AppStorage("LCHighRefreshRate", store: LCUtils.appGroupUserDefault) private var highRefreshRate = true
     @AppStorage("LCWallpaperEnabled", store: LCUtils.appGroupUserDefault) private var wallpaperEnabled = false
