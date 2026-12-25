@@ -224,8 +224,12 @@ private struct LCHomeScreenView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 4)
     private let maximumIconsPerPage = 24
 
+    private var allApps: [LCAppModel] {
+        sharedModel.apps
+    }
+
     private var apps: [LCAppModel] {
-        sharedModel.apps.filter { !$0.uiIsHidden }
+        allApps.filter { !$0.uiIsHidden }
     }
 
     private var storedPages: [[String]] {
@@ -250,7 +254,7 @@ private struct LCHomeScreenView: View {
     }
 
     private var installedAppIDs: [String] {
-        apps.compactMap { uniqueID(for: $0) }
+        allApps.compactMap { uniqueID(for: $0) }
     }
 
     private var pageCount: Int { max(storedPages.count, 1) }
@@ -391,7 +395,7 @@ private struct LCHomeScreenView: View {
     }
 
     private func synchronizeInstalledApps() {
-        let installedIDs = apps.compactMap { uniqueID(for: $0) }
+        let installedIDs = allApps.compactMap { uniqueID(for: $0) }
         let installed = Set(installedIDs)
         var pages = storedPages
         var placed = Set(pages.flatMap { $0 })
