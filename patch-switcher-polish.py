@@ -109,7 +109,6 @@ replace_once(
             self.apps.forEach { app in
                 if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
                    vc != except {
-                    self.captureSwitcherPreview(for: app)
                     app.view?.layer.removeAllAnimations()
                     vc.minimizeWindow()
                 }
@@ -140,6 +139,24 @@ replace_once(
         }
         .clipShape(RoundedRectangle(cornerRadius: 30))""",
     "make card surface near-black while retaining subtle glass"
+)
+
+replace_once(
+    dock,
+    """            HStack(spacing: 10) {
+                if let icon = app.appInfo?.iconIsDarkIcon(false) {""",
+    """            HStack(spacing: 10) {
+                if app.appUUID == dockManager.switcherForegroundAppUUID {
+                    Text("ACTIVE")
+                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.white, in: Capsule())
+                }
+                if let icon = app.appInfo?.iconIsDarkIcon(false) {""",
+    "show an explicit active card marker"
 )
 
 replace_once(
