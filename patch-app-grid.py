@@ -61,65 +61,87 @@ replace_once(
                     .frame(maxWidth: .infinity)
                     .frame(height: 660)
                 } else {
-                    TabView(selection: $homePage) {
-                        ForEach(0..<homePageCount, id: \.self) { pageIndex in
-                            let pageApps = Array(filteredApps.dropFirst(pageIndex * 24).prefix(24))
-                            VStack(spacing: 0) {
-                            LazyVGrid(columns: appGridColumns, alignment: .leading, spacing: 8) {
-                                ForEach(pageApps, id: \.self) { app in
-                                    LCAppBanner(appModel: app, delegate: self)
-                                        .onDrag {
-                                            guard let uniqueID = sharedAppSortManager.getUniqueIdentifier(for: app) else {
-                                                return NSItemProvider()
+                    VStack(spacing: 0) {
+                        TabView(selection: $homePage) {
+                            ForEach(0..<homePageCount, id: \.self) { pageIndex in
+                                let pageApps = Array(filteredApps.dropFirst(pageIndex * 24).prefix(24))
+                                LazyVGrid(columns: appGridColumns, alignment: .leading, spacing: 8) {
+                                    ForEach(pageApps, id: \.self) { app in
+                                        LCAppBanner(appModel: app, delegate: self)
+                                            .onDrag {
+                                                guard let uniqueID = sharedAppSortManager.getUniqueIdentifier(for: app) else {
+                                                    return NSItemProvider()
+                                                }
+                                                draggedAppID = uniqueID
+                                                return NSItemProvider(object: uniqueID as NSString)
                                             }
-                                            draggedAppID = uniqueID
-                                            return NSItemProvider(object: uniqueID as NSString)
-                                        }
-                                        .onDrop(
-                                            of: [.text],
-                                            delegate: AppGridReorderDelegate(
-                                                targetApp: app,
-                                                draggedAppID: $draggedAppID,
-                                                sortManager: sharedAppSortManager
+                                            .onDrop(
+                                                of: [.text],
+                                                delegate: AppGridReorderDelegate(
+                                                    targetApp: app,
+                                                    draggedAppID: $draggedAppID,
+                                                    sortManager: sharedAppSortManager
+                                                )
                                             )
-                                        )
-                                }
-                            }
-                            .padding(.horizontal, 5)
-                            .padding(.top, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Spacer(minLength: 0)
-                            if pageIndex == homePageCount - 1 {
-                                Button {
-                                    let nextPage = savedHomePageCount
-                                    savedHomePageCount += 1
-                                    withAnimation(.easeInOut(duration: 0.22)) {
-                                        homePage = nextPage
                                     }
-                                } label: {
-                                    HStack(spacing: 7) {
-                                        Image(systemName: "plus")
-                                            .font(.system(size: 13, weight: .semibold))
-                                        Text("Add Page")
-                                            .font(.system(size: 11, weight: .medium))
-                                    }
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 34)
-                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .padding(.horizontal, 5)
+                                .padding(.top, 10)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                .tag(pageIndex)
                             }
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .tag(pageIndex)
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 600)
+                        .onChange(of: filteredApps) { _ in homePage = 0 }
+                        .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
+
+                        if homePage == homePageCount - 1 {
+                            Button {
+                                let nextPage = savedHomePageCount
+                                savedHomePageCount += 1
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    homePage = nextPage
+                                }
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 13, weight: .semibold))
+                                    Text("Add Page")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 2)
+                        }
+
+                        if homePageCount > 1 {
+                            HStack(spacing: 7) {
+                                ForEach(0..<homePageCount, id: \.self) { page in
+                                    Capsule()
+                                        .fill(page == homePage ? Color.primary.opacity(0.9) : Color.secondary.opacity(0.35))
+                                        .frame(width: page == homePage ? 16 : 6, height: 6)
+                                        .contentShape(Rectangle().size(width: 18, height: 18))
+                                        .onTapGesture {
+                                            withAnimation(.easeInOut(duration: 0.20)) {
+                                                homePage = page
+                                            }
+                                        }
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 18)
+                            .padding(.top, 4)
+                            .padding(.bottom, 4)
                         }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: homePageCount > 1 ? .always : .never))
                     .frame(maxWidth: .infinity)
                     .frame(height: 660)
-                    .onChange(of: filteredApps) { _ in homePage = 0 }
-                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
                 }''',
     'main apps grid'
 )
