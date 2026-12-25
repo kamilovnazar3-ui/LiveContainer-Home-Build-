@@ -184,7 +184,16 @@ replace_once(
                             .padding(.horizontal, max(16, (UIScreen.main.bounds.width - cardWidth) / 2))
                             .padding(.vertical, 18)
                         }
-                        .onAppear {""",
+                        .onAppear {
+                            if let foregroundUUID = dockManager.switcherForegroundAppUUID {
+                                proxy.scrollTo(foregroundUUID, anchor: .center)
+                            } else if let firstApp = dockManager.apps.reversed().first {
+                                proxy.scrollTo(firstApp.appUUID, anchor: .center)
+                            }
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                                isPresented = true
+                            }
+                        }""",
     """                            HStack(spacing: 12) {
                                 ForEach(Array(dockManager.apps.reversed())) { app in
                                     MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
@@ -197,7 +206,16 @@ replace_once(
                         }
                         .modifier(SwitcherPagingBehavior())
                         .scrollIndicators(.hidden)
-                        .onAppear {""",
+                        .onAppear {
+                            if let foregroundUUID = dockManager.switcherForegroundAppUUID {
+                                proxy.scrollTo(foregroundUUID, anchor: .center)
+                            } else if let firstApp = dockManager.apps.reversed().first {
+                                proxy.scrollTo(firstApp.appUUID, anchor: .center)
+                            }
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                                isPresented = true
+                            }
+                        }""",
     "native aligned horizontal paging and cleaner spacing"
 )
 
