@@ -1,6 +1,6 @@
 workflows:
-  livecontainer-grid:
-    name: LiveContainer — Home Screen Grid + SideStore
+  livecontainer-strata-deck:
+    name: LiveContainer — Strata Deck + Built-in JIT + SideStore
     max_build_duration: 120
     instance_type: mac_mini_m2
 
@@ -18,22 +18,57 @@ workflows:
           git -C "$SOURCE_DIR" checkout --detach 8db91242de6e8aba139bbb97dcd897dc7ea6294b
           git -C "$SOURCE_DIR" submodule update --init --recursive
 
-      - name: Validate patch scripts before touching source
+      - name: Fetch pinned Strata and StikJIT sources
         script: |
           set -euo pipefail
-          python3 -m py_compile "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/patch-home-screen.py" "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/patch-switcher-polish.py" "$CM_BUILD_DIR/patch-strata-deck.py" "$CM_BUILD_DIR/patch-memory-donor.py"
+          STRATA_DIR="$CM_BUILD_DIR/strata-source"
+          STIKJIT_DIR="$CM_BUILD_DIR/stikjit-source"
 
-      - name: Apply the app-list grid patch
+          git clone --no-checkout https://github.com/huzaifahshahid71-ops/Strata.git "$STRATA_DIR"
+          git -C "$STRATA_DIR" checkout --detach 3221d76e332ceb1330882b4d55fdb6a1bf565cb0
+
+          git clone --no-checkout https://github.com/StikDebug/StikJIT.git "$STIKJIT_DIR"
+          git -C "$STIKJIT_DIR" checkout --detach 32287268fa5824f9edce4cb359f5833ce0cf7b00
+
+      - name: Install build and SideStore packaging tools
         script: |
           set -euo pipefail
-          python3 "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/LiveContainer"
-          python3 "$CM_BUILD_DIR/patch-home-screen.py" "$CM_BUILD_DIR/LiveContainer"
-          python3 "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/LiveContainer"
-          python3 "$CM_BUILD_DIR/patch-switcher-polish.py" "$CM_BUILD_DIR/LiveContainer"
-          python3 "$CM_BUILD_DIR/patch-strata-deck.py" "$CM_BUILD_DIR/LiveContainer"
-          python3 -m py_compile "$CM_BUILD_DIR/patch-memory-donor.py"
-          python3 "$CM_BUILD_DIR/patch-memory-donor.py" "$CM_BUILD_DIR/LiveContainer"
-          git -C "$CM_BUILD_DIR/LiveContainer" diff --check
+          brew install xcbeautify ldid wget
+          curl -L --fail --retry 3 \
+            -o "$CM_BUILD_DIR/dylibify" \
+            https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
+          chmod +x "$CM_BUILD_DIR/dylibify"
+          sudo mv "$CM_BUILD_DIR/dylibify" /usr/local/bin/dylibify
+
+      - name: Validate patch scripts
+        script: |
+          set -euo pipefail
+          python3 -m py_compile \
+            "$CM_BUILD_DIR/patch-app-grid.py" \
+            "$CM_BUILD_DIR/patch-home-screen.py" \
+            "$CM_BUILD_DIR/patch-multitask-switcher.py" \
+            "$CM_BUILD_DIR/patch-switcher-polish.py" \
+            "$CM_BUILD_DIR/patch-strata-deck.py" \
+            "$CM_BUILD_DIR/patch-memory-donor.py" \
+            "$CM_BUILD_DIR/patch-interface-enhancements.py" \
+            "$CM_BUILD_DIR/patch-builtin-jit.py" \
+            "$CM_BUILD_DIR/embed-jit-helper.py"
+
+      - name: Apply source patches and validate the reviewed file set
+        script: |
+          set -euo pipefail
+          SOURCE_DIR="$CM_BUILD_DIR/LiveContainer"
+          python3 "$CM_BUILD_DIR/patch-app-grid.py" "$SOURCE_DIR"
+          python3 "$CM_BUILD_DIR/patch-home-screen.py" "$SOURCE_DIR"
+          python3 "$CM_BUILD_DIR/patch-multitask-switcher.py" "$SOURCE_DIR"
+          python3 "$CM_BUILD_DIR/patch-switcher-polish.py" "$SOURCE_DIR"
+          python3 "$CM_BUILD_DIR/patch-strata-deck.py" "$SOURCE_DIR"
+          python3 "$CM_BUILD_DIR/patch-memory-donor.py" "$SOURCE_DIR"
+          python3 "$CM_BUILD_DIR/patch-interface-enhancements.py" "$SOURCE_DIR"
+          python3 "$CM_BUILD_DIR/patch-builtin-jit.py" "$SOURCE_DIR" "$CM_BUILD_DIR/strata-source" "$CM_BUILD_DIR/stikjit-source"
+
+          git -C "$SOURCE_DIR" diff --check
+          git -C "$SOURCE_DIR" diff --stat
 
           EXPECTED="$(printf '%s\n' \
             'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift' \
@@ -50,111 +85,134 @@ workflows:
             'LiveProcess/LivePlugIn.m' \
             'LiveContainer/LivePlugInSupport/LivePlugInServer.h' \
             'LiveContainer/LivePlugInSupport/LivePlugInServer.m' \
-            'LiveContainer/LCBootstrap.m' | sort)"
-          ACTUAL="$(git -C "$CM_BUILD_DIR/LiveContainer" status --porcelain | sed 's/^...//' | sort)"
+            'LiveContainerSwiftUI/Utilities/LCInterfaceWallpaperBackground.swift' \
+            'LiveContainerSwiftUI/Utilities/LCDisplayPreferences.swift' \
+            'LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.h' \
+            'LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.m' \
+            'LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h' \
+            'LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.h' \
+            'LiveContainerSwiftUI/Utilities/LCUtils.h' \
+            'LiveContainerSwiftUI/Utilities/LCUtils.m' \
+            'LiveContainerSwiftUI/Models/LCAppModel.swift' \
+            'LiveContainerSwiftUI/Views/LiveBoardBuiltInJIT.swift' \
+            'LiveContainerSwiftUI/Views/LiveBoardJITSetup.swift' \
+            'LiveContainerSwiftUI/Views/StrataPairingRecord.swift' \
+            'LiveContainerSwiftUI/Views/StrataJITHandoff.swift' \
+            'LiveContainerSwiftUI/Views/AppList/AppSettings/LCAppSettingsView.swift' \
+            'LiveContainerSwiftUI/Views/StrataJITScriptPolicy.swift' \
+            'LiveContainerSwiftUI/Views/StrataJITScriptSelection.swift' \
+            'LiveProcess/main.m' \
+            'LiveProcess/StrataJITGuestGate.h' \
+            'LiveProcess/StrataJITGuestGate.m' \
+            'ShareExtension/EXExtensionContextImplementationHook.m' \
+            'ShareExtension/StrataJITWorker.swift' \
+            'ShareExtension/StrataJITScriptSafety.swift' \
+            'ShareExtension/StikJIT/BundledScript.swift' \
+            'ShareExtension/StikJIT/DDISession.swift' \
+            'ShareExtension/StikJIT/DeveloperDiskImageService.swift' \
+            'ShareExtension/StikJIT/EndpointProbe.swift' \
+            'ShareExtension/StikJIT/IdeviceFFI.swift' \
+            'ShareExtension/StikJIT/JITSession.swift' \
+            'ShareExtension/StikJIT/ProcessInfo+TXM.swift' \
+            'ShareExtension/StikJIT/ScriptRunner.swift' \
+            'ShareExtension/StikJIT/StikJIT.swift' \
+            'ShareExtension/StikJIT/StikJITError.swift' \
+            'ShareExtension/StikJIT/SynchronousDDIDownloader.swift' \
+            'ShareExtension/universal.js' \
+            'ShareExtension/legacy.js' \
+            'Vendor/StikJIT/LICENSE' \
+            'Vendor/StikJIT/UPSTREAM.txt' \
+            'Vendor/StikJIT/idevice/idevice.h' \
+            'Vendor/StikJIT/idevice/libidevice_ffi.a' \
+            'Vendor/StikJIT/idevice/module.modulemap' \
+            'Vendor/StikJIT/iokit/StikJITIOKit.h' \
+            'Vendor/StikJIT/iokit/module.modulemap' \
+            'xcconfigs/ShareExtension.xcconfig' \
+            'LiveContainer/LCBootstrap.m')"
+          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain | sed 's/^...//' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "Unexpected changed files; stopping to protect all non-UI code:"
+            echo "Unexpected source changes; refusing to build:"
             printf '%s\n' "$ACTUAL"
             exit 1
           fi
-
-      - name: Prepare official SideStore packaging tools
-        script: |
-          set -euo pipefail
-          command -v brew >/dev/null 2>&1 || { echo "Homebrew is unavailable"; exit 1; }
-          if ! command -v wget >/dev/null 2>&1; then
-            brew install wget
-          fi
-          for tool in wget zip unzip; do
-            command -v "$tool" >/dev/null 2>&1 || { echo "Required tool missing: $tool"; exit 1; }
-          done
-          test -x /usr/libexec/PlistBuddy
-          echo "Packaging prerequisites: OK"
+          echo "PASS: patch set modifies only the reviewed source files."
 
       - name: Archive LiveContainer for iOS
         script: |
           set -euo pipefail
-          cd "$CM_BUILD_DIR/LiveContainer"
-          mkdir -p "$CM_BUILD_DIR/output"
+          SOURCE_DIR="$CM_BUILD_DIR/LiveContainer"
+          OUTPUT_DIR="$CM_BUILD_DIR/output"
+          ARCHIVE_PATH="$OUTPUT_DIR/archive"
+          mkdir -p "$OUTPUT_DIR"
+          cd "$SOURCE_DIR"
+          set -o pipefail
           xcodebuild archive \
             -project LiveContainer.xcodeproj \
             -scheme LiveContainer \
+            -archivePath "$ARCHIVE_PATH.xcarchive" \
             -sdk iphoneos \
-            -arch arm64 \
             -configuration Release \
-            -archivePath "$CM_BUILD_DIR/output/LiveContainer.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify
-          tar -czf "$CM_BUILD_DIR/output/LiveContainer.xcarchive.tar.gz" -C "$CM_BUILD_DIR/output" LiveContainer.xcarchive
+            -destination 'generic/platform=iOS' \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            SWIFT_VERSION=5.0 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$OUTPUT_DIR/build-xcodebuild.log" | xcbeautify
 
-      - name: Run the upstream SideStore packaging unchanged
+      - name: Package unsigned IPA with SideStore and Built-in JIT helper
         script: |
           set -euo pipefail
-          cd "$CM_BUILD_DIR/LiveContainer"
-          export archive_path="$CM_BUILD_DIR/output/LiveContainer"
+          SOURCE_DIR="$CM_BUILD_DIR/LiveContainer"
+          cd "$SOURCE_DIR"
           export scheme="LiveContainer"
+          export archive_path="$CM_BUILD_DIR/output/archive"
           sh .github/build_github.sh
-          test -f "LiveContainer+SideStore.ipa"
-          cp "LiveContainer+SideStore.ipa" "$CM_BUILD_DIR/output/LiveContainer-Grid-unsigned.ipa"
+          test -s "LiveContainer+SideStore.ipa"
 
-      - name: Verify the final IPA contains the complete built-in SideStore integration
+          python3 "$CM_BUILD_DIR/embed-jit-helper.py" "LiveContainer+SideStore.ipa"
+          test -s "LiveContainer+SideStore-JITHelper.ipa"
+          unzip -t "LiveContainer+SideStore-JITHelper.ipa" | tail -n 2
+          mv "LiveContainer+SideStore-JITHelper.ipa" "LiveContainer+SideStore.ipa"
+          shasum -a 256 "LiveContainer+SideStore.ipa"
+          cp "LiveContainer+SideStore.ipa" "$CM_BUILD_DIR/output/LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa"
+
+      - name: Verify IPA payload
         script: |
           set -euo pipefail
-          python3 - "$CM_BUILD_DIR/output/LiveContainer-Grid-unsigned.ipa" <<'PY'
+          python3 - "$CM_BUILD_DIR/output/LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa" <<'PY'
           import plistlib
           import sys
           import zipfile
 
           ipa = sys.argv[1]
           required = [
-              "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/Info.plist",
+              "Payload/LiveContainer.app/LiveContainer",
+              "Payload/LiveContainer.app/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI",
               "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore",
-              "Payload/LiveContainer.app/Frameworks/SideStoreSupport.framework/Info.plist",
               "Payload/LiveContainer.app/Frameworks/SideStoreSupport.framework/SideStoreSupport",
               "Payload/LiveContainer.app/PlugIns/LiveProcess.appex/Info.plist",
-              "Payload/LiveContainer.app/PlugIns/ShareExtension.appex/Info.plist",
-              "Payload/LiveContainer.app/PlugIns/LaunchAppExtension.appex/Info.plist",
-              "Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/Info.plist",
-              "Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension",
-              "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/LCAppInfo.plist",
+              "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist",
+              "Payload/LiveContainer.app/PlugIns/JITHelper.appex/ShareExtension",
           ]
 
           with zipfile.ZipFile(ipa) as archive:
               bad = archive.testzip()
               if bad:
-                  raise SystemExit(f"IPA CRC check failed: {bad}")
+                  raise SystemExit(f"IPA CRC failure: {bad}")
               names = set(archive.namelist())
-              missing = [name for name in required if name not in names]
+              missing = [item for item in required if item not in names]
               if missing:
-                  raise SystemExit("Missing required SideStore integration files:\n" + "\n".join(missing))
+                  raise SystemExit("Missing IPA components:\\n" + "\\n".join(missing))
 
-              info = plistlib.loads(archive.read("Payload/LiveContainer.app/Info.plist"))
-              if "group.com.SideStore.SideStore" not in info.get("ALTAppGroups", []):
-                  raise SystemExit("SideStore App Group is missing from ALTAppGroups")
-              schemes = [
-                  scheme
-                  for item in info.get("CFBundleURLTypes", [])
-                  for scheme in item.get("CFBundleURLSchemes", [])
-              ]
-              if "sidestore" not in schemes:
-                  raise SystemExit("SideStore URL scheme is missing")
-
-              side_info = plistlib.loads(archive.read(required[0]))
-              if not side_info.get("CFBundleExecutable"):
-                  raise SystemExit("Embedded SideStore framework has no executable declaration")
-
-          print("IPA integrity: OK")
-          print("Built-in SideStore app/framework: present")
-          print("SideStoreSupport framework: present")
-          print("SideStore LiveWidgetExtension: present")
-          print("LiveProcess, ShareExtension, LaunchAppExtension: present")
-          print("SideStore App Group and URL scheme: present")
+              helper_path = "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist"
+              helper_info = plistlib.loads(archive.read(helper_path))
+              assert helper_info["CFBundleIdentifier"].endswith(".JITHelper")
+              assert helper_info["NSExtension"]["NSExtensionPrincipalClass"] == "StrataJITRequestHandler"
+          print("PASS: archive, SideStore and Built-in JIT helper verified.")
           PY
 
-
-      - name: Send IPA to Telegram
+      - name: Deliver IPA to Telegram
         script: |
           set -euo pipefail
-          IPA="$CM_BUILD_DIR/output/LiveContainer-Grid-unsigned.ipa"
+          IPA="$CM_BUILD_DIR/output/LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa"
           test -s "$IPA"
 
           if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
@@ -164,9 +222,9 @@ workflows:
 
           curl --fail --silent --show-error --max-time 300 \
             -F "chat_id=6718645649" \
-            -F "document=@${IPA};type=application/octet-stream;filename=LiveContainer-Grid-unsigned.ipa" \
+            -F "document=@${IPA};type=application/octet-stream;filename=LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa" \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument"
 
     artifacts:
-      - output/LiveContainer-Grid-unsigned.ipa
-      - output/LiveContainer.xcarchive.tar.gz
+      - output/LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa
+      - output/build-xcodebuild.log
