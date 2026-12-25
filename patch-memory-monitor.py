@@ -28,24 +28,24 @@ replace_once(
 )
 replace_once(
     live_plugin,
-    'static xpc_connection_t hostConnection;\n',
-    '''static xpc_connection_t hostConnection;
+    '''@implementation LivePlugInHandler
+static NSDictionary *retrievedAppInfo;
+static xpc_connection_t hostConnection;
+''',
+    '''static NSDictionary *retrievedAppInfo;
+static xpc_connection_t hostConnection;
 static dispatch_source_t memoryMonitor;
 
 static void LCReportMemorySnapshot(void) {
     xpc_connection_t connection = hostConnection;
     if (!connection) return;
-
     uint64_t available = os_proc_available_memory();
     uint64_t footprint = 0;
     task_vm_info_data_t vmInfo = {0};
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     kern_return_t status = task_info(mach_task_self(), TASK_VM_INFO,
                                      (task_info_t)&vmInfo, &count);
-    if (status == KERN_SUCCESS) {
-        footprint = vmInfo.phys_footprint;
-    }
-
+    if (status == KERN_SUCCESS) footprint = vmInfo.phys_footprint;
     xpc_object_t message = xpc_dictionary_create(NULL, NULL, 0);
     xpc_dictionary_set_int64(message, "cmd", LCLivePlugInCommandMemoryStats);
     xpc_dictionary_set_int64(message, "pid", getpid());
@@ -67,14 +67,14 @@ static void LCStartMemoryMonitor(void) {
                               10 * NSEC_PER_SEC,
                               NSEC_PER_SEC);
     dispatch_source_set_event_handler(memoryMonitor, ^{
-        @autoreleasepool {
-            LCReportMemorySnapshot();
-        }
+        @autoreleasepool { LCReportMemorySnapshot(); }
     });
     dispatch_resume(memoryMonitor);
 }
+
+@implementation LivePlugInHandler
 ''',
-    "per-guest memory telemetry sampler"
+    "file-scope memory telemetry sampler"
 )
 replace_once(
     live_plugin,
