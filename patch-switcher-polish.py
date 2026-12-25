@@ -327,8 +327,7 @@ private final class SwitcherSnapshotContainer: UIView {
                                 height: snapshotSize.height * scale)
     }
 }
-""",
-    """@available(iOS 16.0, *)
+""" + """@available(iOS 16.0, *)
 private struct SwitcherTargetLayout: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
