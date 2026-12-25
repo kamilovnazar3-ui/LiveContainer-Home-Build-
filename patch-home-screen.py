@@ -243,10 +243,15 @@ private struct LCHomeScreenView: View {
     }
 
     private var appByID: [String: LCAppModel] {
-        Dictionary(uniqueKeysWithValues: allApps.compactMap { app in
-            guard let id = uniqueID(for: app) else { return nil }
-            return (id, app)
-        })
+        // App metadata can temporarily contain duplicate entries while local/shared
+        // app discovery is being refreshed. Dictionary(uniqueKeysWithValues:) traps
+        // on duplicates and would terminate the host during the first SwiftUI render.
+        var result: [String: LCAppModel] = [:]
+        for app in allApps {
+            guard let id = uniqueID(for: app), result[id] == nil else { continue }
+            result[id] = app
+        }
+        return result
     }
 
     private var installedAppIDs: [String] {
@@ -377,7 +382,17 @@ private struct LCHomeScreenView: View {
         let installedIDs = allApps.compactMap { uniqueID(for: $0) }
         let installed = Set(installedIDs)
         var pages = storedPages
-        var placed = Set(pages.flatMap { $0 })
+
+        // Repair stale/duplicated IDs in persisted layouts before SwiftUI ForEach
+        // receives them. Duplicate identities can confuse diffing and view updates.
+        var seen = Set<String>()
+        pages = pages.map { page in
+            page.filter { id in
+                installed.contains(id) && seen.insert(id).inserted
+            }
+        }
+
+        var placed = seen
         for id in installedIDs where !placed.contains(id) {
             if let page = pages.indices.first(where: { pages[$0].count < maximumIconsPerPage }) {
                 pages[page].append(id)
@@ -386,7 +401,6 @@ private struct LCHomeScreenView: View {
             }
             placed.insert(id)
         }
-        pages = pages.map { $0.filter { installed.contains($0) } }
         if pages.isEmpty { pages = [[]] }
         save(pages)
     }
