@@ -511,7 +511,9 @@ enum LCCustomAppIconStore {
             width: scaledSize.width,
             height: scaledSize.height
         )
-        let renderer = UIGraphicsImageRenderer(size: target)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: target, format: format)
         let resized = renderer.image { _ in image.draw(in: drawRect) }
         guard let data = resized.pngData() else { return }
         let url = fileURL(for: appInfo)
