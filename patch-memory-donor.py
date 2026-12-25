@@ -23,7 +23,7 @@ live_plugin = root / "LiveProcess/LivePlugIn.m"
 replace_once(
     live_plugin,
     '#import <mach-o/dyld.h>\n',
-    '#import <mach-o/dyld.h>\n#import <mach/mach.h>\n#import <mach/memory_object_types.h>\n#import <mach/vm_map.h>\n#import <mach/task_info.h>\n#import <os/proc.h>\n',
+    '#import <mach-o/dyld.h>\n#import <mach/mach.h>\n#import <mach/memory_object_types.h>\n#import <mach/vm_map.h>\n#import <mach/vm_statistics.h>\n#import <mach/task_info.h>\n#import <os/proc.h>\n',
     "Mach memory donor APIs"
 )
 replace_once(
@@ -55,6 +55,12 @@ static int LCMemoryDonorMain(NSDictionary *configuration) {
     if (!hostConnection || !bytes || bytes > (64ULL << 20) || bytes % vm_page_size) {
         NSLog(@"[LCMemory] donor rejected invalid request bytes=%llu", bytes);
         return 2;
+    }
+    uint64_t availableBefore = os_proc_available_memory();
+    if (availableBefore < bytes + (128ULL << 20)) {
+        NSLog(@"[LCMemory] donor refused: only %.1f MiB process headroom",
+              (double)availableBefore / 1048576.0);
+        return 6;
     }
 
     memory_object_size_t size = bytes;
@@ -160,7 +166,7 @@ server = root / "LiveContainer/LivePlugInSupport/LivePlugInServer.m"
 replace_once(
     server,
     '#import <signal.h>\n',
-    '#import <signal.h>\n#import <mach/mach.h>\n#import <mach/task_info.h>\n#import <mach/memory_object_types.h>\n#import <os/proc.h>\n#import <unistd.h>\n#import <errno.h>\n',
+    '#import <signal.h>\n#import <mach/mach.h>\n#import <mach/task_info.h>\n#import <mach/memory_object_types.h>\n#import <mach/vm_statistics.h>\n#import <os/proc.h>\n#import <unistd.h>\n#import <errno.h>\n',
     "host memory mapping APIs"
 )
 replace_once(
@@ -189,6 +195,17 @@ static uint64_t LCHostMemoryDonorWord(uint64_t index, uint64_t seed) {
     z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
     z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
     return z ^ (z >> 31);
+}
+
+static uint64_t LCHostSystemHeadroom(void) {
+    vm_statistics64_data_t stats = {0};
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    kern_return_t kr = host_statistics64(mach_host_self(), HOST_VM_INFO64,
+                                         (host_info64_t)&stats, &count);
+    if (kr != KERN_SUCCESS) return 0;
+    uint64_t page = vm_kernel_page_size;
+    return (uint64_t)(stats.free_count + stats.inactive_count +
+                      stats.speculative_count + stats.purgeable_count) * page;
 }
 
 static void LCHostMemorySnapshot(uint64_t *footprint, uint64_t *available, uint64_t *resident) {
@@ -329,6 +346,13 @@ replace_once(
     static BOOL starting = NO;
     if (started || starting) return;
     starting = YES;
+    uint64_t systemHeadroom = LCHostSystemHeadroom();
+    if (systemHeadroom < (512ULL << 20)) {
+        starting = NO;
+        NSLog(@"[LCMemory] donor skipped: system headroom %.1f MiB is below 512 MiB",
+              (double)systemHeadroom / 1048576.0);
+        return;
+    }
 
     [self startServer];
     if (listenerError) {
