@@ -127,8 +127,10 @@ jobs:
             'LiveContainerSwiftUI/Views/LiveBoardJITSetup.swift' \
             'LiveContainerSwiftUI/Views/StrataPairingRecord.swift' \
             'LiveContainerSwiftUI/Views/StrataJITHandoff.swift' \
+            'LiveContainerSwiftUI/Views/AppList/AppSettings/LCAppSettingsView.swift' \
             'LiveContainerSwiftUI/Views/StrataJITScriptPolicy.swift' \
             'LiveContainerSwiftUI/Views/StrataJITScriptSelection.swift' \
+            'LiveProcess/main.m' \
             'LiveProcess/StrataJITGuestGate.h' \
             'LiveProcess/StrataJITGuestGate.m' \
             'ShareExtension/EXExtensionContextImplementationHook.m' \
