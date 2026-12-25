@@ -539,42 +539,40 @@ replace_once(
         await MainActor.run {''',
     '''    func jitLaunch(withPID pid: Int, withScript script: String? = nil, appName: String) async {
         if LCUtils.appGroupUserDefault.integer(forKey: "LCJITEnablerType") == JITEnablerType.BuiltIn.rawValue {
-            jitLog = ""
             let session = LiveBoardJITSession.shared
-            var guestWasAttached = false
-            let started = session.startLaunch(
-                pid: Int32(pid),
-                script: script,
-                onGuestAttached: {
-                    guestWasAttached = true
-                    jitAlert.close(result: true)
-                },
-                progress: { message in
-                    self.jitLog += message + "\\n"
-                },
-                completion: { succeeded in
-                    if !guestWasAttached {
-                        self.jitAlert.close(result: succeeded)
-                        if !succeeded {
-                            self.errorInfo = session.message + "\\n" + self.jitLog
+            let started = await MainActor.run { () -> Bool in
+                self.jitLog = ""
+                return session.startLaunch(
+                    pid: Int32(pid),
+                    script: script,
+                    onGuestAttached: {
+                        Task { @MainActor in self.jitAlert.close(result: true) }
+                    },
+                    progress: { message in
+                        Task { @MainActor in self.jitLog += message + "\\n" }
+                    },
+                    completion: { succeeded in
+                        guard !succeeded else { return }
+                        kill(Int32(pid), SIGTERM)
+                        Task { @MainActor in
+                            self.jitAlert.close(result: false)
+                            self.errorInfo = session.message
                             self.errorShow = true
                         }
-                    } else if !succeeded {
-                        kill(Int32(pid), SIGTERM)
-                        self.errorInfo = session.message
-                        self.errorShow = true
                     }
-                }
-            )
+                )
+            }
             guard started else {
+                await MainActor.run {
+                    self.errorInfo = "Another Built-in JIT operation is already running."
+                    self.errorShow = true
+                }
                 kill(Int32(pid), SIGKILL)
-                errorInfo = "Another Built-in JIT operation is already running."
-                errorShow = true
                 return
             }
             let completed = await jitAlert.open()
             if completed != true {
-                session.cancel()
+                await MainActor.run { session.cancel() }
                 kill(Int32(pid), SIGKILL)
             }
             return
