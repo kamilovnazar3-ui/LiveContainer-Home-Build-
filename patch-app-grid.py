@@ -31,11 +31,10 @@ replace_once(
     @State var didAppear = false
     @State private var draggedAppID: String? = nil
     @State private var homePage = 0
+    @AppStorage("LCNativeHomePageCount", store: LCUtils.appGroupUserDefault) private var savedHomePageCount = 1
 
-    private var appPages: [[LCAppModel]] {
-        stride(from: 0, to: filteredApps.count, by: 24).map { start in
-            Array(filteredApps[start..<min(start + 24, filteredApps.count)])
-        }
+    private var homePageCount: Int {
+        max(savedHomePageCount, max(1, (filteredApps.count + 23) / 24))
     }''',
     'responsive app-grid columns'
 )
@@ -62,7 +61,8 @@ replace_once(
                     .frame(height: 660)
                 } else {
                     TabView(selection: $homePage) {
-                        ForEach(Array(appPages.enumerated()), id: \.offset) { pageIndex, pageApps in
+                        ForEach(0..<homePageCount, id: \.self) { pageIndex in
+                            let pageApps = Array(filteredApps.dropFirst(pageIndex * 24).prefix(24))
                             LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 8) {
                                 ForEach(pageApps, id: \.self) { app in
                                     LCAppBanner(appModel: app, delegate: self)
@@ -81,6 +81,25 @@ replace_once(
                                                 sortManager: sharedAppSortManager
                                             )
                                         )
+                                }
+                                if pageIndex == homePageCount - 1 {
+                                    Button {
+                                        savedHomePageCount += 1
+                                    } label: {
+                                        VStack(spacing: 7) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 25, weight: .medium))
+                                                .frame(width: 58, height: 58)
+                                                .background(.secondary.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+                                            Text("Add Page")
+                                                .font(.system(size: 10, weight: .medium))
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 96)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                             .padding(.horizontal, 5)
@@ -254,7 +273,7 @@ replace_once(
 )
 
 banner = root / 'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift'
-replace_once(banner, 'static let bannerHeight: CGFloat = 88', 'static let bannerHeight: CGFloat = 112', 'grid tile height')
+replace_once(banner, 'static let bannerHeight: CGFloat = 88', 'static let bannerHeight: CGFloat = 96', 'grid tile height')
 replace_once(
     banner,
     '    private let nameStack = UIStackView()\n    private let detailStack = UIStackView()',
@@ -339,8 +358,8 @@ replace_once(
             runControl.heightAnchor.constraint(equalToConstant: 32)''',
     '''            iconImageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             iconImageView.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            iconImageView.widthAnchor.constraint(equalToConstant: 64),
-            iconImageView.heightAnchor.constraint(equalToConstant: 64),
+            iconImageView.widthAnchor.constraint(equalToConstant: 56),
+            iconImageView.heightAnchor.constraint(equalToConstant: 56),
 
             detailStack.topAnchor.constraint(equalTo: iconImageView.bottomAnchor, constant: 4),
             detailStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
@@ -400,7 +419,7 @@ struct LCAppSkeletonBanner: View {
         VStack(spacing: 7) {
             RoundedRectangle(cornerRadius: 16)
                 .fill(Color.gray.opacity(0.3))
-                .frame(width: 64, height: 64)
+                .frame(width: 56, height: 56)
 
             RoundedRectangle(cornerRadius: 4)
                 .fill(Color.gray.opacity(0.3))
