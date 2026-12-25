@@ -89,19 +89,39 @@ replace_once(
     }
 """,
     """    private func captureSwitcherPreview(for app: DockAppModel) {
-        guard let appView = app.view else { return }
-        let contentView = appView.subviews.first ?? appView
-        guard contentView.bounds.width > 1, contentView.bounds.height > 1 else { return }
+        guard let appView = app.view,
+              let hostWindow = self.windowHostingView.window else { return }
+
+        // App scenes are hosted as remote surfaces. Rendering an inner child view
+        // directly can produce a black bitmap; capture the composed host window instead.
+        hostWindow.layoutIfNeeded()
+        self.windowHostingView.layoutIfNeeded()
+        appView.layoutIfNeeded()
+
+        let hostView = self.windowHostingView
+        let cropRect = appView.convert(appView.bounds, to: hostView).intersection(hostView.bounds)
+        guard cropRect.width > 1, cropRect.height > 1 else { return }
+
         let format = UIGraphicsImageRendererFormat()
         format.scale = UIScreen.main.scale
         format.opaque = true
-        let renderer = UIGraphicsImageRenderer(bounds: contentView.bounds, format: format)
-        let image = renderer.image { context in
-            if !contentView.drawHierarchy(in: contentView.bounds, afterScreenUpdates: true) {
-                contentView.layer.render(in: context.cgContext)
+        let renderer = UIGraphicsImageRenderer(bounds: hostView.bounds, format: format)
+        let composedImage = renderer.image { context in
+            if !hostView.drawHierarchy(in: hostView.bounds, afterScreenUpdates: true) {
+                hostView.layer.render(in: context.cgContext)
             }
         }
-        self.switcherPreviews[app.appUUID] = image
+
+        guard let cgImage = composedImage.cgImage else { return }
+        let scale = composedImage.scale
+        let pixelRect = CGRect(
+            x: cropRect.minX * scale,
+            y: cropRect.minY * scale,
+            width: cropRect.width * scale,
+            height: cropRect.height * scale
+        ).integral
+        guard let cropped = cgImage.cropping(to: pixelRect) else { return }
+        self.switcherPreviews[app.appUUID] = UIImage(cgImage: cropped, scale: scale, orientation: .up)
     }
 
     @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
