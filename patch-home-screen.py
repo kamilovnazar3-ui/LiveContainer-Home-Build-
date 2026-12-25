@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import sys
+
+if len(sys.argv) != 2:
+    raise SystemExit("usage: patch-home-screen.py <LiveContainer source directory>")
+root = Path(sys.argv[1]).resolve()
+
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text()
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one matching block, found {count} in {path}")
+    path.write_text(source.replace(old, new, 1))
+    print(f"Patched {label}: {path.relative_to(root)}")
+
+
+shared = root / "LiveContainerSwiftUI/Utilities/Shared.swift"
+replace_once(
+    shared,
+    """public enum LCTabIdentifier: Hashable {
+    case sources
+    case apps
+    case tweaks
+    case settings
+}""",
+    """public enum LCTabIdentifier: Hashable {
+    case home
+    case apps
+    case tweaks
+    case settings
+    case install
+    case sources
+}""",
+    "home and install tab identifiers"
+)
+replace_once(
+    shared,
+    "@Published var selectedTab: LCTabIdentifier = .apps",
+    "@Published var selectedTab: LCTabIdentifier = .home",
+    "open the Home Screen on launch"
+)
+
+tabs = root / "LiveContainerSwiftUI/Views/LCTabView.swift"
+replace_once(
+    tabs,
+    """import Foundation
+import SwiftUI""",
+    """import Foundation
+import SwiftUI
+import UniformTypeIdentifiers""",
+    "home screen drag-and-drop imports"
+)
+replace_once(
+    tabs,
+    """        TabView(selection: $sharedModel.selectedTab) {
+            if DataManager.shared.model.multiLCStatus != 2 {
+                LCSourcesView()
+                    .tabItem {
+                        Label("lc.tabView.sources".loc, systemImage: "books.vertical")
+                    }
+                    .tag(LCTabIdentifier.sources)
+            }
+            LCAppListView()
+                .tabItem {
+                    Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+                }
+                .tag(LCTabIdentifier.apps)
+            if DataManager.shared.model.multiLCStatus != 2 {
+                LCTweaksView()
+                    .tabItem{
+                        Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver")
+                    }
+                    .tag(LCTabIdentifier.tweaks)
+            }
+            
+            LCSettingsView()
+                .tabItem {
+                    Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+                }
+                .tag(LCTabIdentifier.settings)
+        }""",
+    """        TabView(selection: $sharedModel.selectedTab) {
+            LCHomeScreenView()
+                .tabItem { Image(systemName: "house.fill") }
+                .tag(LCTabIdentifier.home)
+
+            LCAppListView()
+                .tabItem { Image(systemName: "square.grid.2x2.fill") }
+                .tag(LCTabIdentifier.apps)
+
+            if DataManager.shared.model.multiLCStatus != 2 {
+                LCTweaksView()
+                    .tabItem { Image(systemName: "wrench.and.screwdriver.fill") }
+                    .tag(LCTabIdentifier.tweaks)
+            }
+
+            LCSettingsView()
+                .tabItem { Image(systemName: "gearshape.fill") }
+                .tag(LCTabIdentifier.settings)
+
+            Color.clear
+                .tabItem { Image(systemName: "plus.app.fill") }
+                .tag(LCTabIdentifier.install)
+
+            if DataManager.shared.model.multiLCStatus != 2 {
+                LCSourcesView()
+                    .tabItem { Image(systemName: "books.vertical.fill") }
+                    .tag(LCTabIdentifier.sources)
+            }
+        }
+        .onChange(of: sharedModel.selectedTab) { selectedTab in
+            guard selectedTab == .install else { return }
+            sharedModel.selectedTab = .apps
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: nil)
+            }
+        }""",
+    "iPhone-style icon-only tab bar and bottom install action"
+)
+
+# The install action now lives in the bottom tab bar, not in the app-list navigation bar.
+app_list = root / "LiveContainerSwiftUI/Views/AppList/LCAppListView.swift"
+replace_once(
+    app_list,
+    """                ToolbarItem(placement: .topBarLeading) {
+                    if sharedModel.multiLCStatus != 2 {
+                        if !installprogressVisible {
+                            Menu {
+                                
+                                Button("lc.appList.installFromIpa".loc, systemImage: "doc.badge.plus", action: {
+                                    choosingIPA = true
+                                })
+                                Button("lc.appList.installFromUrl".loc, systemImage: "link.badge.plus", action: {
+                                    Task{ await startInstallFromUrl() }
+                                })
+                            } label: {
+                                Label("add", systemImage: "plus")
+                            }
+                            
+                        } else {
+                            ProgressView().progressViewStyle(.circular).padding(.horizontal, 8)
+                        }
+                    }
+                }
+""",
+    "",
+    "remove the upper install plus menu"
+)
+replace_once(
+    app_list,
+    """                ToolbarItem(placement: .topBarTrailing) {
+                    Button("lc.appList.openLink".loc, systemImage: "link", action: {
+                        Task { await onOpenWebViewTapped() }
+                    })
+                }
+""",
+    "",
+    "remove the upper link/paperclip button"
+)
+replace_once(
+    app_list,
+    """        .onReceive(NotificationCenter.default.publisher(for: NSNotification.InstallAppNotification)) { obj in
+            if let obj2 = obj.object as? [String: Any], let installUrl = obj2["url"] as? URL {
+                Task { await installFromUrl(urlStr: installUrl.absoluteString) }
+            }
+        }""",
+    """        .onReceive(NotificationCenter.default.publisher(for: NSNotification.InstallAppNotification)) { obj in
+            if let obj2 = obj.object as? [String: Any], let installUrl = obj2["url"] as? URL {
+                Task { await installFromUrl(urlStr: installUrl.absoluteString) }
+            } else {
+                choosingIPA = true
+            }
+        }""",
+    "route bottom install action to the existing IPA picker"
+)
+
+# Add a paged Home Screen. App order is stored by stable app identifier, independently of list sorting.
+tabs.write_text(tabs.read_text() + r"""
+
+private struct LCHomeScreenView: View {
+    @EnvironmentObject private var sharedModel: SharedModel
+    @EnvironmentObject private var sortManager: LCAppSortManager
+    @AppStorage("LCHomeScreenPages", store: LCUtils.appGroupUserDefault) private var pagesRaw = ""
+    @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
+    @State private var selectedPage = 0
+    @State private var draggedAppID: String?
+    @State private var launchError = ""
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 4)
+    private let maximumIconsPerPage = 24
+
+    private var apps: [LCAppModel] {
+        sortManager.sortedApps.filter { !$0.uiIsHidden }
+    }
+
+    private var storedPages: [[String]] {
+        guard !pagesRaw.isEmpty else { return [[]] }
+        let pages = pagesRaw.split(separator: ";", omittingEmptySubsequences: false)
+            .map { page in page.split(separator: ",").map(String.init) }
+        return pages.isEmpty ? [[]] : pages
+    }
+
+    private var appByID: [String: LCAppModel] {
+        Dictionary(uniqueKeysWithValues: apps.compactMap { app in
+            guard let id = sortManager.getUniqueIdentifier(for: app) else { return nil }
+            return (id, app)
+        })
+    }
+
+    private var pageCount: Int { max(storedPages.count, 1) }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 12) {
+                TabView(selection: $selectedPage) {
+                    ForEach(0..<pageCount, id: \.self) { pageIndex in
+                        LazyVGrid(columns: columns, alignment: .center, spacing: 19) {
+                            ForEach(storedPages[pageIndex], id: \.self) { appID in
+                                if let app = appByID[appID] {
+                                    appTile(app, appID: appID, pageIndex: pageIndex)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 28)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .contentShape(Rectangle())
+                        .onDrop(of: [.text], isTargeted: nil) { _ in
+                            moveDraggedApp(to: pageIndex, before: nil)
+                        }
+                        .tag(pageIndex)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+
+                HStack(spacing: 14) {
+                    HStack(spacing: 7) {
+                        ForEach(0..<pageCount, id: \.self) { index in
+                            Circle()
+                                .fill(index == selectedPage ? Color.white : Color.white.opacity(0.35))
+                                .frame(width: 6, height: 6)
+                                .onTapGesture { selectedPage = index }
+                        }
+                    }
+
+                    Button {
+                        addPage()
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .accessibilityLabel("Add Home Screen page")
+                }
+                .padding(.bottom, 8)
+            }
+        }
+        .onAppear { synchronizeInstalledApps() }
+        .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }
+        .onChange(of: pageCount) { count in
+            selectedPage = min(selectedPage, max(count - 1, 0))
+        }
+        .alert("Unable to launch app", isPresented: Binding(
+            get: { !launchError.isEmpty },
+            set: { if !$0 { launchError = "" } }
+        )) {
+            Button("OK", role: .cancel) { launchError = "" }
+        } message: {
+            Text(launchError)
+        }
+    }
+
+    @ViewBuilder
+    private func appTile(_ app: LCAppModel, appID: String, pageIndex: Int) -> some View {
+        Button {
+            launch(app)
+        } label: {
+            VStack(spacing: 5) {
+                Image(uiImage: app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 58, height: 58)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Text(app.displayName)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onDrag {
+            draggedAppID = appID
+            return NSItemProvider(object: appID as NSString)
+        }
+        .onDrop(of: [.text], isTargeted: nil) { _ in
+            moveDraggedApp(to: pageIndex, before: appID)
+        }
+    }
+
+    private func launch(_ app: LCAppModel) {
+        Task {
+            if app.uiIsLocked && !sharedModel.isHiddenAppUnlocked {
+                do {
+                    guard try await LCUtils.authenticateUser() else { return }
+                } catch {
+                    await MainActor.run { launchError = error.localizedDescription }
+                    return
+                }
+            }
+            do {
+                try await app.runApp(multitask: nil)
+            } catch {
+                await MainActor.run { launchError = error.localizedDescription }
+            }
+        }
+    }
+
+    private func addPage() {
+        var pages = storedPages
+        pages.append([])
+        save(pages)
+        selectedPage = pages.count - 1
+    }
+
+    private func synchronizeInstalledApps() {
+        let installed = Set(apps.compactMap { sortManager.getUniqueIdentifier(for: $0) })
+        var pages = storedPages
+        var placed = Set(pages.flatMap { $0 })
+        for id in installed where !placed.contains(id) {
+            if let page = pages.indices.first(where: { pages[$0].count < maximumIconsPerPage }) {
+                pages[page].append(id)
+            } else {
+                pages.append([id])
+            }
+            placed.insert(id)
+        }
+        pages = pages.map { $0.filter { installed.contains($0) } }
+        if pages.isEmpty { pages = [[]] }
+        save(pages)
+    }
+
+    private func moveDraggedApp(to destinationPage: Int, before targetID: String?) -> Bool {
+        guard let draggedAppID else { return false }
+        var pages = storedPages
+        guard pages.indices.contains(destinationPage) else { return false }
+        for index in pages.indices {
+            pages[index].removeAll { $0 == draggedAppID }
+        }
+        var page = destinationPage
+        if pages[page].count >= maximumIconsPerPage && targetID == nil {
+            pages.append([])
+            page = pages.count - 1
+        }
+        if let targetID, let targetIndex = pages[page].firstIndex(of: targetID) {
+            pages[page].insert(draggedAppID, at: targetIndex)
+        } else {
+            pages[page].append(draggedAppID)
+        }
+        save(pages)
+        selectedPage = page
+        self.draggedAppID = nil
+        return true
+    }
+
+    private func save(_ pages: [[String]]) {
+        pagesRaw = pages.map { $0.joined(separator: ",") }.joined(separator: ";")
+    }
+}
+""")
+
+print("Home Screen pages, icon-only tabs, and bottom install action patched.")
