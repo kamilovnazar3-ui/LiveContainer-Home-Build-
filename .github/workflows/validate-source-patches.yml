@@ -1,0 +1,85 @@
+name: Validate LiveContainer source patches
+
+on:
+  push:
+    branches:
+      - grid-app-list
+    paths:
+      - patch-app-grid.py
+      - patch-home-screen.py
+      - patch-multitask-switcher.py
+      - patch-switcher-polish.py
+      - patch-memory-donor.py
+      - .github/workflows/validate-source-patches.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Python syntax and pinned-source patch validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout patch scripts
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile every patch script
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            patch-app-grid.py \
+            patch-home-screen.py \
+            patch-multitask-switcher.py \
+            patch-switcher-polish.py \
+            patch-memory-donor.py
+
+      - name: Fetch the exact upstream source revision
+        run: |
+          set -euo pipefail
+          git clone --no-checkout https://github.com/LiveContainer/LiveContainer.git source
+          git -C source checkout --detach 8db91242de6e8aba139bbb97dcd897dc7ea6294b
+          git -C source submodule update --init --recursive
+
+      - name: Apply all patches in production order
+        run: |
+          set -euo pipefail
+          python3 patch-app-grid.py source
+          python3 patch-home-screen.py source
+          python3 patch-multitask-switcher.py source
+          python3 patch-switcher-polish.py source
+          python3 patch-memory-donor.py source
+          git -C source diff --check
+
+      - name: Verify the exact source edit boundary
+        run: |
+          set -euo pipefail
+          EXPECTED="$(printf '%s\n' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerViewController.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppSkeletonBanner.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift' \
+            'LiveContainerSwiftUI/Views/LCTabView.swift' \
+            'LiveContainerSwiftUI/Utilities/Shared.swift' \
+            'LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift' \
+            'LiveContainerSwiftUI/App/LiveContainerSwiftUIApp.swift' \
+            'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift' \
+            'LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m' \
+            'LiveContainerSwiftUI/Models/LCStorageManagementModel.swift' \
+            'LiveProcess/LivePlugIn.m' \
+            'LiveContainer/LivePlugInSupport/LivePlugInServer.h' \
+            'LiveContainer/LivePlugInSupport/LivePlugInServer.m' \
+            'LiveContainer/LCBootstrap.m' | sort)"
+          ACTUAL="$(git -C source status --porcelain | sed 's/^...//' | sort)"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Unexpected changed files; refusing validation:"
+            printf '%s\n' "$ACTUAL"
+            exit 1
+          fi
+          echo "PASS: all patches applied and only approved source files changed."
