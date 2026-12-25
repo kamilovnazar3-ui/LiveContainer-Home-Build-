@@ -136,6 +136,9 @@ replace_once(
             Button("Install from URL") {
                 NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: "url")
             }
+            Button("Open Link") {
+                NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: "web")
+            }
             Button("Cancel", role: .cancel) {}
         }""",
     "iPhone-style icon-only tab bar and bottom install action"
@@ -192,6 +195,8 @@ replace_once(
                 Task { await installFromUrl(urlStr: installUrl.absoluteString) }
             } else if let action = obj.object as? String, action == "url" {
                 Task { await startInstallFromUrl() }
+            } else if let action = obj.object as? String, action == "web" {
+                Task { await onOpenWebViewTapped() }
             } else {
                 choosingIPA = true
             }
