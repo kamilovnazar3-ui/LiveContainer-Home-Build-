@@ -429,22 +429,30 @@ import UIKit""",
 import UIKit
 
 enum LCCustomAppIconStore {
-    private static func fileURL(for appInfo: LCAppInfo) -> URL {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    private static func identity(for appInfo: LCAppInfo) -> String {
         let scope = appInfo.isShared ? "shared" : "local"
         let bundle = appInfo.bundleIdentifier() ?? "unknown"
         let path = String(describing: appInfo.relativeBundlePath)
-        let safeName = "\(scope)_\(bundle)_\(path)"
+        return "\(scope)_\(bundle)_\(path)"
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: ":", with: "_")
-        let directory = LCPath.lcGroupDataPath.appendingPathComponent("CustomAppIcons", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory.appendingPathComponent("\(safeName).png")
+    }
+
+    private static func fileURL(for appInfo: LCAppInfo) -> URL {
+        LCPath.lcGroupDataPath
+            .appendingPathComponent("CustomAppIcons", isDirectory: true)
+            .appendingPathComponent("\(identity(for: appInfo)).png")
     }
 
     static func image(for appInfo: LCAppInfo) -> UIImage? {
-        let url = fileURL(for: appInfo)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return UIImage(data: data)
+        let key = identity(for: appInfo) as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        guard let data = try? Data(contentsOf: fileURL(for: appInfo)),
+              let image = UIImage(data: data) else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
     }
 
     static func save(_ image: UIImage, for appInfo: LCAppInfo) {
@@ -460,11 +468,18 @@ enum LCCustomAppIconStore {
         let renderer = UIGraphicsImageRenderer(size: target)
         let resized = renderer.image { _ in image.draw(in: drawRect) }
         guard let data = resized.pngData() else { return }
-        try? data.write(to: fileURL(for: appInfo), options: .atomic)
+        let url = fileURL(for: appInfo)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        guard (try? data.write(to: url, options: .atomic)) != nil else { return }
+        cache.setObject(resized, forKey: identity(for: appInfo) as NSString)
     }
 
     static func remove(for appInfo: LCAppInfo) {
         try? FileManager.default.removeItem(at: fileURL(for: appInfo))
+        cache.removeObject(forKey: identity(for: appInfo) as NSString)
     }
 }""",
     "persistent per-app custom icon storage"
