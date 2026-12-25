@@ -120,11 +120,10 @@ replace_once(
                     .tag(LCTabIdentifier.sources)
             }
         }
-        .onAppear {
-            if #available(iOS 16.0, *) {
-                _ = MultitaskDockManager.shared
-            }
-        }
+        // Do not eagerly construct MultitaskDockManager while the root SwiftUI
+        // hierarchy is still being installed. Its initializer attaches UIKit
+        // views to the active key window and assumes the window hierarchy exists.
+        // It is created lazily by the existing guest-app/multitasking path instead.
         .onChange(of: sharedModel.selectedTab) { selectedTab in
             guard selectedTab == .install else { return }
             sharedModel.selectedTab = .apps
