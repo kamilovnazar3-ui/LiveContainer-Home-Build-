@@ -80,7 +80,7 @@ replace_once(
 # Move the built-in SideStore launcher from the app-list toolbar into Settings.
 replace_once(
     app_list,
-    `                ToolbarItem(placement: .topBarLeading) {
+    r'''                ToolbarItem(placement: .topBarLeading) {
                     if(UserDefaults.sideStoreExist()) {
                         Button {
                             LCUtils.openSideStore(delegate: self)
@@ -97,14 +97,14 @@ replace_once(
                     
 
                 }
-`,
+''',
     '',
     'remove SideStore and Help from the app-list toolbar'
 )
 
 replace_once(
     app_list,
-    `                ToolbarItem(placement: .topBarTrailing) {
+    r'''                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Picker("Sort by", selection: $sharedAppSortManager.appSortType) {
                             ForEach(AppSortType.allCases, id: \.self) { sortType in
@@ -130,7 +130,7 @@ replace_once(
                         Label("Sort by", systemImage: "line.3.horizontal.decrease.circle")
                     }
                 }
-`,
+''',
     '',
     'remove the sort toolbar button now that apps are reordered by drag-and-drop'
 )
@@ -139,7 +139,7 @@ const settings = root / 'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swif
 replace_once(
     settings,
     '            Form {',
-    `            Form {
+    r'''            Form {
                 if UserDefaults.sideStoreExist() {
                     Section {
                         Button {
@@ -148,7 +148,7 @@ replace_once(
                             Label("SideStore", systemImage: "shippingbox")
                         }
                     }
-                }`,
+                }''',
     'add SideStore launcher to Settings'
 )
 
