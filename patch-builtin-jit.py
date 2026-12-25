@@ -590,7 +590,11 @@ live_main = root / "LiveProcess/main.m"
 replace_once(
     live_main,
     '#import "../LiveContainer/LCSharedUtils.h"\n',
-    '#import "../LiveContainer/LCSharedUtils.h"\n#import "StrataJITGuestGate.h"\n#import <sys/codesign.h>\n',
+    '#import "../LiveContainer/LCSharedUtils.h"\n#import "StrataJITGuestGate.h"\n'
+    '#import <sys/types.h>\n#import <unistd.h>\n'
+    '#ifndef CS_OPS_STATUS\n#define CS_OPS_STATUS 0\n#endif\n'
+    '#ifndef CS_DEBUGGED\n#define CS_DEBUGGED 0x10000000u\n#endif\n'
+    'extern int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersize);\n',
     "import the guest-side debugger gate"
 )
 replace_once(
