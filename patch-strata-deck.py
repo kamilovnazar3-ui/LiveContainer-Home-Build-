@@ -55,12 +55,15 @@ new_close = """    @objc public func closeAppFromSwitcher(_ appUUID: String) {
             return
         }
 
-        // Close only through LiveContainer's existing guest lifecycle. The final
-        // card returns to the launcher while the guest receives its termination request.
+        // closeWindow is implemented in Objective-C but is intentionally not
+        // declared in the public header imported by Swift. Invoke that existing
+        // lifecycle method dynamically so it still performs normal guest cleanup.
         if apps.count <= 1 {
             dismissAppSwitcherToAppMenu()
         }
-        controller.closeWindow()
+        let selector = NSSelectorFromString("closeWindow")
+        guard controller.responds(to: selector) else { return }
+        _ = controller.perform(selector)
     }
 """
 replace_once(old_close, new_close, "typed guest-process termination")
@@ -76,59 +79,7 @@ end = source.index(end_marker, start)
 if end <= start:
     raise SystemExit("Strata deck section markers are out of order")
 
-deck_section = r'''// Plain-text diagnostics are written by the host process into Documents.
-// Keep this helper because the persistent edge-handle controller imports guest
-// diagnostic lines when it becomes active.
-private enum LCTripleTapFileLogger {
-    private static var importedGuestLogOffset: UInt64 = 0
-
-    static func importGuestLog() {
-        guard let groupURL = LCSharedUtils.appGroupPath() else { return }
-        let guestURL = groupURL.appendingPathComponent("Library/Logs/LiveContainer-TripleTap-Guest.log")
-        guard let data = try? Data(contentsOf: guestURL) else { return }
-        let currentSize = UInt64(data.count)
-        if currentSize < importedGuestLogOffset { importedGuestLogOffset = 0 }
-        guard currentSize > importedGuestLogOffset else { return }
-        let newData = data.dropFirst(Int(importedGuestLogOffset))
-        let text = String(decoding: newData, as: UTF8.self)
-        importedGuestLogOffset = currentSize
-        for line in text.split(separator: "\n") {
-            append("Guest trace: \(line)")
-        }
-    }
-
-    static func append(_ message: String) {
-        let fileManager = FileManager.default
-        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            NSLog("[LCTripleTap] Documents directory unavailable")
-            return
-        }
-        let url = documents.appendingPathComponent("LiveContainer-TripleTap.log")
-        let timestamp = ISO8601DateFormatter().string(from: Date())
-        let line = "\(timestamp) \(message)\n"
-        do {
-            let data = Data(line.utf8)
-            if fileManager.fileExists(atPath: url.path) {
-                let attributes = try fileManager.attributesOfItem(atPath: url.path)
-                let currentSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
-                if currentSize > 262144 {
-                    try data.write(to: url, options: .atomic)
-                    return
-                }
-                let handle = try FileHandle(forWritingTo: url)
-                try handle.seekToEnd()
-                try handle.write(contentsOf: data)
-                try handle.close()
-            } else {
-                try data.write(to: url, options: .atomic)
-            }
-        } catch {
-            NSLog("[LCTripleTap] log file write failed: %@", String(describing: error))
-        }
-    }
-}
-
-// MARK: - Strata-style stacked app switcher deck
+deck_section = r'''// MARK: - Strata-style stacked app switcher deck
 //
 // Ported to SwiftUI for LiveContainer. Card geometry, depth, header fade,
 // horizontal browsing and vertical card dismissal follow Strata's deck model.
@@ -214,7 +165,7 @@ private struct MultitaskAppSwitcherView: View {
                             y: geometry.size.height * 0.49 - baseHeight / 2 - headerHeight
                                 + (isPresented ? 0 : 24)
                         )
-                        .zIndex(Double(orderedApps.count - item.offset))
+                        .zIndex(Double(orderedApps.count - index))
                         .animation(
                             .spring(response: 0.40, dampingFraction: 0.88),
                             value: isPresented
