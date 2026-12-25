@@ -21,6 +21,7 @@ workflows:
           set -euo pipefail
           python3 "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/LiveContainer"
           python3 "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/LiveContainer"
+          python3 -m py_compile "$CM_BUILD_DIR/patch-memory-donor.py"
           python3 "$CM_BUILD_DIR/patch-memory-donor.py" "$CM_BUILD_DIR/LiveContainer"
           git -C "$CM_BUILD_DIR/LiveContainer" diff --check
 
