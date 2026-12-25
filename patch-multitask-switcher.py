@@ -407,7 +407,7 @@ private enum LCTripleTapFileLogger {
 
         let url = documents.appendingPathComponent("LiveContainer-TripleTap.log")
         let timestamp = ISO8601DateFormatter().string(from: Date())
-        let line = "\\(timestamp) \\(message)\\n"
+        let line = "\(timestamp) \(message)\n"
         do {
             let data = Data(line.utf8)
             if fileManager.fileExists(atPath: url.path) {
