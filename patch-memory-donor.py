@@ -160,7 +160,7 @@ server = root / "LiveContainer/LivePlugInSupport/LivePlugInServer.m"
 replace_once(
     server,
     '#import <signal.h>\n',
-    '#import <signal.h>\n#import <mach/mach.h>\n#import <mach/task_info.h>\n#import <mach/memory_object_types.h>\n#import <os/proc.h>\n#import <unistd.h>\n',
+    '#import <signal.h>\n#import <mach/mach.h>\n#import <mach/task_info.h>\n#import <mach/memory_object_types.h>\n#import <os/proc.h>\n#import <unistd.h>\n#import <errno.h>\n',
     "host memory mapping APIs"
 )
 replace_once(
@@ -326,11 +326,13 @@ replace_once(
 ''',
     '''+ (void)startMemoryDonorForGuestProcess {
     static BOOL started = NO;
-    if (started) return;
-    started = YES;
+    static BOOL starting = NO;
+    if (started || starting) return;
+    starting = YES;
 
     [self startServer];
     if (listenerError) {
+        starting = NO;
         NSLog(@"[LCMemory] donor server unavailable: %@", listenerError.localizedDescription);
         return;
     }
@@ -349,6 +351,7 @@ replace_once(
                                  flags:0
                                  found:^(NSSet<PKHostPlugIn *> *plugins, NSError *error) {
         if (error || plugins.count == 0) {
+            starting = NO;
             NSLog(@"[LCMemory] donor discovery failed: %@", error.localizedDescription);
             return;
         }
@@ -356,6 +359,7 @@ replace_once(
         NSUUID *uuid = [NSUUID UUID];
         PKHostPlugIn *instance = [descriptor createInstanceWithUUID:uuid];
         if (!instance) {
+            starting = NO;
             NSLog(@"[LCMemory] donor instance creation failed");
             return;
         }
@@ -369,11 +373,14 @@ replace_once(
                     persona:nil sandbox:nil
                       ready:^(NSError *readyError, NSArray<NSNumber *> *pids, NSArray<NSUUID *> *uuids) {
             if (readyError || pids.count == 0) {
+                starting = NO;
                 NSLog(@"[LCMemory] donor launch failed: %@", readyError.localizedDescription);
                 [donor failWithError:LCProcessError(readyError.localizedDescription ?: @"Memory donor launch failed")];
                 return;
             }
             donor.pid = pids.firstObject.intValue;
+            started = YES;
+            starting = NO;
             [self resolvePendingRequests];
             NSLog(@"[LCMemory] donor launched pid=%d", donor.pid);
         }];
