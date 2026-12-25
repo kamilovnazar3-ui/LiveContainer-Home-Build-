@@ -228,10 +228,6 @@ private struct LCHomeScreenView: View {
         sharedModel.apps
     }
 
-    private var apps: [LCAppModel] {
-        allApps
-    }
-
     private var storedPages: [[String]] {
         guard !pagesRaw.isEmpty else { return [[]] }
         let pages = pagesRaw.split(separator: ";", omittingEmptySubsequences: false)
@@ -247,7 +243,7 @@ private struct LCHomeScreenView: View {
     }
 
     private var appByID: [String: LCAppModel] {
-        Dictionary(uniqueKeysWithValues: apps.compactMap { app in
+        Dictionary(uniqueKeysWithValues: allApps.compactMap { app in
             guard let id = uniqueID(for: app) else { return nil }
             return (id, app)
         })
