@@ -276,7 +276,11 @@ replace_once(
 replace_once(
     """    @objc public func dismissAppSwitcher() {
         DispatchQueue.main.async {
-            self.switcherHostingController?.view.removeFromSuperview()
+            if let controller = self.switcherHostingController {
+                controller.willMove(toParent: nil)
+                controller.view.removeFromSuperview()
+                controller.removeFromParent()
+            }
             self.switcherPreviews.removeAll()
         }
     }
@@ -296,7 +300,11 @@ replace_once(
         DispatchQueue.main.async {
             let previousUUID = self.switcherPreviousAppUUID
             self.switcherPreviousAppUUID = nil
-            self.switcherHostingController?.view.removeFromSuperview()
+            if let controller = self.switcherHostingController {
+                controller.willMove(toParent: nil)
+                controller.view.removeFromSuperview()
+                controller.removeFromParent()
+            }
             self.switcherPreviews.removeAll()
 
             if restorePrevious, let previousUUID {
