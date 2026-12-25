@@ -97,7 +97,7 @@ replace_once(
 
             if DataManager.shared.model.multiLCStatus != 2 {
                 Color.clear
-                    .tabItem { Image(systemName: "plus.app.fill") }
+                    .tabItem { Image(systemName: "plus") }
                     .tag(LCTabIdentifier.install)
             }
 
