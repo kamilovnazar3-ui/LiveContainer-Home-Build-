@@ -640,11 +640,10 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
 
     @objc private func singleTap() {
         revealAndFadeLater()
-        guard let active = MultitaskDockManager.shared.apps.reversed().first(where: {
-            guard let view = $0.view else { return false }
-            return !view.isHidden && view.alpha > 0.1
-        }), let view = active.view,
-           let controller = view._viewDelegate() as? DecoratedAppSceneViewController else { return }
+        let manager = MultitaskDockManager.shared
+        guard let foregroundView = manager.windowHostingView.subviews.reversed().first(where: {
+            !$0.isHidden && $0.alpha > 0.1
+        }), let controller = foregroundView._viewDelegate() as? DecoratedAppSceneViewController else { return }
         controller.minimizeWindow()
     }
 
