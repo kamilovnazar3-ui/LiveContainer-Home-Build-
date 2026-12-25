@@ -350,13 +350,17 @@ private struct LCHomeScreenView: View {
 
     private func moveDraggedApp(to destinationPage: Int, before targetID: String?) -> Bool {
         guard let draggedAppID else { return false }
+        if draggedAppID == targetID {
+            self.draggedAppID = nil
+            return true
+        }
         var pages = storedPages
         guard pages.indices.contains(destinationPage) else { return false }
         for index in pages.indices {
             pages[index].removeAll { $0 == draggedAppID }
         }
         var page = destinationPage
-        if pages[page].count >= maximumIconsPerPage && targetID == nil {
+        if pages[page].count >= maximumIconsPerPage {
             pages.append([])
             page = pages.count - 1
         }
