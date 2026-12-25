@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Keep the grid patch in the same validation/build revision as switcher fixes.
 from pathlib import Path
 import sys
 
