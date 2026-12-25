@@ -1127,7 +1127,6 @@ main_replacement = '''    NSDictionary *appInfo = LivePlugInHandler.retrievedApp
     // Install inside the actual guest process: its UIWindow receives the
     // three-finger touch sequence. The Darwin notification relays the request
     // to the single host-side switcher without presenting a second UI here.
-    LCGuestTripleTapWriteLog(@"LivePlugInMain reached guest relay startup");
     [[LCGuestTripleTapRelay shared] start];
 
     configError = LCRunGuestExtension(appInfo, argc, argv, envp, apple);'''
