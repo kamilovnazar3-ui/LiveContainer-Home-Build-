@@ -477,7 +477,7 @@ private struct LCHomeScreenAppTile: View {
                 draggedAppID = appID
                 return NSItemProvider(object: appID as NSString)
             }
-            .onDrop(of: [.text], isTargeted: nil) {
+            .onDrop(of: [.text], isTargeted: nil) { _ in
                 onDrop(pageIndex, appID)
             }
         }
