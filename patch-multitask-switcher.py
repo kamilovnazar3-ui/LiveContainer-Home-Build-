@@ -395,6 +395,41 @@ decorated.write_text(decorated_source)
 
 dock.write_text(dock.read_text() + r'''
 
+// Plain-text diagnostics are written by the host process into Documents,
+// which is already exposed in the iOS Files app by the upstream Info.plist.
+private enum LCTripleTapFileLogger {
+    static func append(_ message: String) {
+        let fileManager = FileManager.default
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            NSLog("[LCTripleTap] Documents directory unavailable")
+            return
+        }
+
+        let url = documents.appendingPathComponent("LiveContainer-TripleTap.log")
+        let timestamp = ISO8601DateFormatter().string(from: Date())
+        let line = "\\(timestamp) \\(message)\\n"
+        do {
+            let data = Data(line.utf8)
+            if fileManager.fileExists(atPath: url.path) {
+                let attributes = try fileManager.attributesOfItem(atPath: url.path)
+                let currentSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
+                if currentSize > 262144 {
+                    try data.write(to: url, options: .atomic)
+                    return
+                }
+                let handle = try FileHandle(forWritingTo: url)
+                try handle.seekToEnd()
+                try handle.write(contentsOf: data)
+                try handle.close()
+            } else {
+                try data.write(to: url, options: .atomic)
+            }
+        } catch {
+            NSLog("[LCTripleTap] log file write failed: %@", String(describing: error))
+        }
+    }
+}
+
 // MARK: - In-container iOS-style app switcher
 
 @available(iOS 16.0, *)
@@ -957,6 +992,10 @@ static NSString * const LCGuestSwitcherRequestNotification =
                name:UIWindowDidBecomeVisibleNotification
              object:nil];
     NSLog(@"[LCTripleTap] guest relay started pid=%d", getpid());
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        CFSTR("com.kamilovnazar3.livecontainer.tripleTap.relayStarted"),
+        NULL, NULL, true);
 }
 
 - (void)windowBecameVisible:(NSNotification *)notification {
@@ -972,6 +1011,10 @@ static NSString * const LCGuestSwitcherRequestNotification =
     if (!window || [self.installedWindows containsObject:window]) return;
     [self.installedWindows addObject:window];
     NSLog(@"[LCTripleTap] installed on guest window=%p hidden=%d", window, window.hidden);
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        CFSTR("com.kamilovnazar3.livecontainer.tripleTap.windowInstalled"),
+        NULL, NULL, true);
 
     UITapGestureRecognizer *gesture =
         [[UITapGestureRecognizer alloc] initWithTarget:self
@@ -989,6 +1032,10 @@ static NSString * const LCGuestSwitcherRequestNotification =
 - (void)threeFingerTap:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateRecognized) return;
     NSLog(@"[LCTripleTap] three-finger gesture recognized pid=%d", getpid());
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        CFSTR("com.kamilovnazar3.livecontainer.tripleTap.gestureRecognized"),
+        NULL, NULL, true);
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
         (__bridge CFStringRef)LCGuestSwitcherRequestNotification,
@@ -1051,17 +1098,42 @@ replace_once(
 """,
     """        if !isObservingGuestSwitcherRequest {
             isObservingGuestSwitcherRequest = true
+            LCTripleTapFileLogger.append("Host: switcher listener started")
+
+            for eventName in [
+                "com.kamilovnazar3.livecontainer.tripleTap.relayStarted",
+                "com.kamilovnazar3.livecontainer.tripleTap.windowInstalled",
+                "com.kamilovnazar3.livecontainer.tripleTap.gestureRecognized"
+            ] {
+                CFNotificationCenterAddObserver(
+                    CFNotificationCenterGetDarwinNotifyCenter(),
+                    Unmanaged.passUnretained(self).toOpaque(),
+                    { _, _, name, _, _ in
+                        let event = name.map { $0 as String } ?? "unknown"
+                        DispatchQueue.main.async {
+                            LCTripleTapFileLogger.append("Guest: \\(event)")
+                        }
+                    },
+                    eventName as CFString,
+                    nil,
+                    .deliverImmediately
+                )
+            }
+
             CFNotificationCenterAddObserver(
                 CFNotificationCenterGetDarwinNotifyCenter(),
                 Unmanaged.passUnretained(self).toOpaque(),
                 { _, _, _, _, _ in
                     NSLog("[LCTripleTap] host received guest switcher request")
                     DispatchQueue.main.async {
+                        LCTripleTapFileLogger.append("Host: received switcher request")
                         let manager = MultitaskDockManager.shared
                         guard !manager.apps.isEmpty else {
                             NSLog("[LCTripleTap] host ignored request: no running apps")
+                            LCTripleTapFileLogger.append("Host: ignored request, no running apps")
                             return
                         }
+                        LCTripleTapFileLogger.append("Host: opening existing app switcher")
                         manager.showAppSwitcher()
                     }
                 },
