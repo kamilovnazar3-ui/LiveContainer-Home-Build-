@@ -74,6 +74,9 @@ with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
     with helper_info_path.open("wb") as stream:
         plistlib.dump(helper_info, stream, fmt=plistlib.FMT_XML, sort_keys=False)
 
+    executable = helper_info.get("CFBundleExecutable")
+    if not executable or not (helper / executable).is_file():
+        raise SystemExit("The cloned JIT helper executable is missing.")
     output = ipa.with_name(ipa.stem + "-JITHelper" + ipa.suffix)
     if output.exists():
         output.unlink()
@@ -91,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
         names = set(archive.namelist())
         required = {
             f"Payload/{app.name}/PlugIns/JITHelper.appex/Info.plist",
-            f"Payload/{app.name}/PlugIns/JITHelper.appex/ShareExtension",
+            f"Payload/{app.name}/PlugIns/JITHelper.appex/{executable}",
         }
         missing = sorted(required - names)
         if missing:
@@ -103,5 +106,4 @@ with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
         if extension.get("NSExtensionPrincipalClass") != "StrataJITRequestHandler":
             raise SystemExit("JIT helper principal class verification failed.")
 
-    shutil.move(str(output), str(ipa))
-    print(f"PASS: embedded Built-in JIT helper at PlugIns/JITHelper.appex ({ipa.stat().st_size:,} bytes).")
+    print(f"PASS: embedded Built-in JIT helper at PlugIns/JITHelper.appex ({output.stat().st_size:,} bytes).")
