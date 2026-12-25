@@ -79,7 +79,7 @@ replace_once(
     """                            if let firstApp = dockManager.apps.reversed().first {
                                 proxy.scrollTo(firstApp.appUUID, anchor: .center)
                             }""",
-    """                if let foregroundUUID = dockManager.switcherForegroundAppUUID {
+    """                            if let foregroundUUID = dockManager.switcherForegroundAppUUID {
                                 proxy.scrollTo(foregroundUUID, anchor: .center)
                             } else if let firstApp = dockManager.apps.reversed().first {
                                 proxy.scrollTo(firstApp.appUUID, anchor: .center)
