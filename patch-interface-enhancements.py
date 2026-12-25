@@ -176,8 +176,6 @@ print("Created LiveContainerSwiftUI/Utilities/LCInterfaceWallpaperBackground.swi
 
 # Ask UIKit for the highest ProMotion range the current screen supports.
 (root / "LiveContainerSwiftUI/Utilities/LCDisplayPreferences.swift").write_text(r'''import SwiftUI
-import UIKit
-import QuartzCore
 
 struct LCHideScrollContentBackgroundCompatibility: ViewModifier {
     @ViewBuilder
@@ -205,50 +203,7 @@ struct LCTabBarBackgroundCompatibility: ViewModifier {
     }
 }
 
-struct LCHighRefreshRateBridge: UIViewControllerRepresentable {
-    let enabled: Bool
 
-    func makeUIViewController(context: Context) -> Controller {
-        let controller = Controller()
-        controller.enabled = enabled
-        return controller
-    }
-
-    func updateUIViewController(_ controller: Controller, context: Context) {
-        controller.enabled = enabled
-        controller.applyPreference()
-    }
-
-    final class Controller: UIViewController {
-        var enabled = true
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            applyPreference()
-        }
-
-        func applyPreference() {
-            DispatchQueue.main.async { [weak self] in
-                guard let self,
-                      let screen = self.view.window?.windowScene?.screen else { return }
-                let deviceMaximum = Float(min(screen.maximumFramesPerSecond, 120))
-                let requestedMaximum = self.enabled ? deviceMaximum : min(deviceMaximum, 60)
-                let preferred = requestedMaximum
-                let minimum = self.enabled && requestedMaximum >= 120 ? 80 : min(30, requestedMaximum)
-                let range = CAFrameRateRange(minimum: minimum, maximum: requestedMaximum, preferred: preferred)
-
-                var current: UIViewController? = self
-                while let controller = current {
-                    controller.preferredFrameRateRange = range
-                    current = controller.parent
-                }
-                if let root = self.view.window?.rootViewController {
-                    root.preferredFrameRateRange = range
-                }
-            }
-        }
-    }
-}
 ''')
 print("Created LiveContainerSwiftUI/Utilities/LCDisplayPreferences.swift")
 
@@ -266,7 +221,6 @@ replace_once(
     settings,
     '''    @AppStorage("LCInterfaceTheme", store: LCUtils.appGroupUserDefault) private var interfaceTheme = "system"''',
     '''    @AppStorage("LCInterfaceTheme", store: LCUtils.appGroupUserDefault) private var interfaceTheme = "system"
-    @AppStorage("LCHighRefreshRate", store: LCUtils.appGroupUserDefault) private var highRefreshRate = true
     @AppStorage("LCWallpaperEnabled", store: LCUtils.appGroupUserDefault) private var wallpaperEnabled = false
     @AppStorage("LCWallpaperRevision", store: LCUtils.appGroupUserDefault) private var wallpaperRevision = 0
     @State private var wallpaperPickerPresented = false
@@ -286,10 +240,8 @@ replace_once(
                     } label: {
                         Text("Appearance")
                     }
-                    Toggle(isOn: $highRefreshRate) {
-                        Text("High refresh rate (up to 120 Hz)")
-                    }
-                    Text("Requests the highest refresh rate supported by the display. iOS may lower it for power, heat or app scheduling.")
+                    Label("ProMotion display support", systemImage: "display")
+                    Text("LiveContainer permits refresh rates up to the display maximum. iOS automatically selects the rate and may lower it for power, heat or system policy.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Button {
@@ -432,8 +384,7 @@ replace_once(
     '''    @StateObject var downloadHelper = DownloadHelper()''',
     '''    @StateObject var downloadHelper = DownloadHelper()
     @AppStorage("LCInterfaceTheme", store: LCUtils.appGroupUserDefault) private var interfaceTheme = "system"
-    @AppStorage("LCHighRefreshRate", store: LCUtils.appGroupUserDefault) private var highRefreshRate = true''',
-    "read AMOLED and refresh-rate preferences at the app shell"
+''',    "read AMOLED and refresh-rate preferences at the app shell"
 )
 replace_once(
     tabs,
@@ -442,10 +393,6 @@ replace_once(
     '''        }
         .background {
             if interfaceTheme == "amoled" { Color.black.ignoresSafeArea() }
-        }
-        .background {
-            LCHighRefreshRateBridge(enabled: highRefreshRate)
-                .frame(width: 0, height: 0)
         }
         .modifier(LCTabBarBackgroundCompatibility(isAMOLED: interfaceTheme == "amoled"))
         .onAppear { applyTabBarAppearance() }
