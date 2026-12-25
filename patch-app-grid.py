@@ -144,7 +144,8 @@ replace_once(
                 .animation(searchContext.isTyping ? nil : .easeInOut, value: LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding"))
                 .onTapGesture(count: 3) {
                     Task { await authenticateUser() }
-                }'''
+                }''',
+    'preserve hidden-app unlock with a triple tap on the list container'
 )
 
 replace_once(
