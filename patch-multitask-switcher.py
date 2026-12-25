@@ -549,6 +549,7 @@ dock.write_text(dock.read_text() + r'''
 
 // MARK: - Compact floating AssistiveTouch control
 
+@available(iOS 16.0, *)
 final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDelegate {
     static let shared = FloatingAssistiveTouchController()
     private weak var window: UIWindow?
