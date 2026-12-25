@@ -803,15 +803,15 @@ private final class EdgeMultitaskHandleView: UIView {
     required init?(coder: NSCoder) { super.init(coder: coder) }
 
     override func draw(_ rect: CGRect) {
-        let width: CGFloat = 4
-        let height: CGFloat = 58
+        let width: CGFloat = 3
+        let height: CGFloat = 54
         let capsule = CGRect(
             x: rect.maxX - width - 2,
             y: rect.midY - height / 2,
             width: width,
             height: height
         )
-        UIColor.white.withAlphaComponent(0.82).setFill()
+        UIColor.white.withAlphaComponent(0.72).setFill()
         UIBezierPath(roundedRect: capsule, cornerRadius: width / 2).fill()
     }
 }
