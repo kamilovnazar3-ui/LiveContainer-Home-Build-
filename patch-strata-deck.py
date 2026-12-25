@@ -520,7 +520,16 @@ new_remove = """    @objc public func removeRunningApp(_ appUUID: String) {
         }
     }
 """
-replace_once(old_remove, new_remove, "generation-safe guest termination lifecycle")
+remove_start = "    @objc public func removeRunningApp(_ appUUID: String) {"
+remove_end_marker = "    @objc public func showDock() {"
+if source.count(remove_start) != 1 or source.count(remove_end_marker) != 1:
+    raise SystemExit("could not locate the unique running-app removal method")
+remove_start_index = source.index(remove_start)
+remove_end_index = source.index(remove_end_marker, remove_start_index)
+if remove_end_index <= remove_start_index:
+    raise SystemExit("running-app removal method markers are out of order")
+source = source[:remove_start_index] + new_remove + "\n\n" + source[remove_end_index:]
+print("Patched generation-safe guest termination lifecycle")
 
 # A nil-view registration starts a fresh guest launch. Do not retain an older
 # window while the new DecoratedAppSceneViewController is being constructed.
