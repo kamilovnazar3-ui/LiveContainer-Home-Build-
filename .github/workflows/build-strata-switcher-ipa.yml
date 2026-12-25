@@ -54,7 +54,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: StikDebug/StikJIT
-          ref: 32287268fa5824f9edce4cb359f5833ce0cf7b00
+          ref: a9ccad90c7a8cb547f77ff338890e6633a65ac43
           path: stikjit-source
 
       - name: Select Xcode
