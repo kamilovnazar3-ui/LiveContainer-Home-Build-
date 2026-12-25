@@ -238,7 +238,8 @@ private struct LCHomeScreenView: View {
     private func uniqueID(for app: LCAppModel) -> String? {
         guard let bundleID = app.appInfo.bundleIdentifier(),
               let relativePath = app.appInfo.relativeBundlePath else { return nil }
-        return "\(bundleID):\(relativePath)"
+        let scope = app.appInfo.isShared ? "shared" : "local"
+        return "\(scope):\(bundleID):\(relativePath)"
     }
 
     private var appByID: [String: LCAppModel] {
