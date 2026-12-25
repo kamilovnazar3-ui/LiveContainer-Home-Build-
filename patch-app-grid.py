@@ -28,7 +28,8 @@ replace_once(
         return Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: count)
     }
 
-    @State var didAppear = false''',
+    @State var didAppear = false
+    @State private var draggedAppID: String? = nil''',
     'responsive app-grid columns'
 )
 
@@ -45,6 +46,21 @@ replace_once(
     r'''                LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 16) {
                     ForEach(filteredApps, id: \.self) { app in
                         LCAppBanner(appModel: app, delegate: self)
+                            .onDrag {
+                                guard let uniqueID = sharedAppSortManager.getUniqueIdentifier(for: app) else {
+                                    return NSItemProvider()
+                                }
+                                draggedAppID = uniqueID
+                                return NSItemProvider(object: uniqueID as NSString)
+                            }
+                            .onDrop(
+                                of: [.text],
+                                delegate: AppGridReorderDelegate(
+                                    targetApp: app,
+                                    draggedAppID: $draggedAppID,
+                                    sortManager: sharedAppSortManager
+                                )
+                            )
                     }
                     .transition(.scale)
                 }
@@ -289,6 +305,44 @@ struct LCAppSkeletonBanner: View {
 }
 ''')
 print(f'Patched hidden-app placeholder: {skeleton.relative_to(root)}')
+
+# Add native long-press drag-and-drop reordering to the app grid.
+app_list.write_text(app_list.read_text() + r"""
+
+private struct AppGridReorderDelegate: DropDelegate {
+    let targetApp: LCAppModel
+    @Binding var draggedAppID: String?
+    let sortManager: LCAppSortManager
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedAppID,
+              let sourceIndex = sortManager.sortedApps.firstIndex(where: {
+                  sortManager.matches(uniqueId: draggedAppID, app: $0)
+              }),
+              let targetIndex = sortManager.sortedApps.firstIndex(of: targetApp),
+              sourceIndex != targetIndex else { return }
+
+        var reordered = sortManager.sortedApps
+        let moving = reordered.remove(at: sourceIndex)
+        reordered.insert(moving, at: targetIndex)
+
+        let visibleIDs = reordered.compactMap { sortManager.getUniqueIdentifier(for: $0) }
+        let otherIDs = sortManager.customSortOrder.filter { !visibleIDs.contains($0) }
+        sortManager.customSortOrder = visibleIDs + otherIDs
+        sortManager.appSortType = .custom
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggedAppID = nil
+        return true
+    }
+}
+""")
+
 print('App grid patch completed. No app model, launch, sorting, installation, SideStore, or dependency code was modified.')
 
 # UI-only patch: preserve the upstream app model and SideStore implementation unchanged.
