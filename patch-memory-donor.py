@@ -118,7 +118,6 @@ static int LCMemoryDonorMain(NSDictionary *configuration) {
     long waitResult = dispatch_semaphore_wait(
         completed, dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC));
 
-    xpc_release(message);
     vm_deallocate(mach_task_self(), address, bytes);
     mach_port_deallocate(mach_task_self(), entry);
 
@@ -288,7 +287,6 @@ replace_once(
                         xpc_dictionary_set_bool(reply, "mapped", verified);
                         xpc_dictionary_set_int64(reply, "map_status", mapStatus);
                         xpc_connection_send_message(peer, reply);
-                        xpc_release(reply);
                     }
                     NSLog(@"[LCMemory] donor pid=%d mapped=%d bytes=%llu map_kr=%d "
                           "donor_fp=%.1f donor_avail=%.1f host_fp=%.1f host_avail=%.1f host_rss=%.1f",
