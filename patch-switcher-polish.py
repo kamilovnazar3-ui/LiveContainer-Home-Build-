@@ -444,41 +444,33 @@ if normalized_dock_source != dock_source:
     print("Normalized trailing whitespace in MultitaskDockView.swift")
 
 
-replace_once(
-    dock,
-    "        .shadow(\\n            color: .black.opacity(app.appUUID == dockManager.switcherForegroundAppUUID ? 0.48 : 0.22),\\n            radius: app.appUUID == dockManager.switcherForegroundAppUUID ? 28 : 12,\\n            x: 0,\\n            y: app.appUUID == dockManager.switcherForegroundAppUUID ? 16 : 7\\n        )",
-    "        .shadow(color: .black.opacity(0.24), radius: 12, x: 0, y: 6)",
-    "reduce expensive card shadows"
-)
-
-print("Switcher polish and appearance patch completed.")
-
-
 # Compact cards and add a subtle scale component to the switcher entrance.
 replace_once(
     dock,
-    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.80, 344) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.70, 660) }",
-    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.80, 344) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.70, 660) }",
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
     "reduce switcher card footprint"
 )
 
 replace_once(
     dock,
-    ".offset(y: isPresented ? 0 : 24)\\n            .opacity(isPresented ? 1 : 0)",
-    ".offset(y: isPresented ? 0 : 14)\\n            .scaleEffect(isPresented ? 1 : 0.975)\\n            .opacity(isPresented ? 1 : 0)",
+    ".offset(y: isPresented ? 0 : 24)\n            .opacity(isPresented ? 1 : 0)",
+    ".offset(y: isPresented ? 0 : 14)\n            .scaleEffect(isPresented ? 1 : 0.975)\n            .opacity(isPresented ? 1 : 0)",
     "soften switcher entrance"
 )
 
 replace_once(
     dock,
-    ".scaleEffect(isClosing ? 0.82 : 1)\\n        .opacity(isClosing ? 0 : 1)",
-    ".scaleEffect(isClosing ? 0.96 : 1)\\n        .opacity(isClosing ? 0 : 1)",
+    ".scaleEffect(isClosing ? 0.82 : 1)\n        .opacity(isClosing ? 0 : 1)",
+    ".scaleEffect(isClosing ? 0.96 : 1)\n        .opacity(isClosing ? 0 : 1)",
     "reduce abrupt card dismissal scaling"
 )
 
 replace_once(
     dock,
     "            self.switcherPreviews.removeAll()",
-    "            self.switcherPreviews.removeAll()\\n            self.switcherPreviewRects.removeAll()",
+    "            self.switcherPreviews.removeAll()\n            self.switcherPreviewRects.removeAll()",
     "release preview cache on dismiss"
 )
+
+print("Switcher polish and appearance patch completed.")
