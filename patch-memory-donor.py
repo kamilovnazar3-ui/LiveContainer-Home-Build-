@@ -165,7 +165,7 @@ server = root / "LiveContainer/LivePlugInSupport/LivePlugInServer.m"
 replace_once(
     server,
     '#import <signal.h>\n',
-    '#import <signal.h>\n#import <mach/mach.h>\n#import <mach/task_info.h>\n#import <mach/memory_object_types.h>\n#import <mach/vm_statistics.h>\n#import <os/proc.h>\n#import <unistd.h>\n#import <errno.h>\n',
+    '#import <signal.h>\n#import <mach/mach.h>\n#import <mach/task_info.h>\n#import <mach/memory_object_types.h>\n#import <mach/vm_statistics.h>\n#import <os/proc.h>\n#import <unistd.h>\n#import <objc/message.h>\n#import <errno.h>\n',
     "host memory mapping APIs"
 )
 replace_once(
@@ -372,7 +372,8 @@ replace_once(
     }
 
     dlopen("/System/Library/Frameworks/ExtensionFoundation.framework/ExtensionFoundation", RTLD_LAZY | RTLD_GLOBAL);
-    PKHost *host = [PKHost defaultHost];
+    Class pkHostClass = NSClassFromString(@"PKHost");
+    id host = pkHostClass ? ((id (*)(id, SEL))objc_msgSend)(pkHostClass, sel_registerName("defaultHost")) : nil;
     if (!host) {
         @synchronized(self) { starting = NO; }
         NSLog(@"[LCMemory] PKHost is unavailable");
