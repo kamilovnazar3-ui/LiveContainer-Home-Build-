@@ -654,6 +654,7 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
     private weak var installedScene: UIWindowScene?
     private var handle: EdgeMultitaskHandleView?
     private var isObservingLifecycle = false
+    private let tripleTapWindows = NSHashTable<UIWindow>.weakObjects()
 
     private let hitWidth: CGFloat = 28
     private let hitHeight: CGFloat = 104
@@ -714,6 +715,7 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
             let scene = preferredScene.flatMap { $0.activationState == .foregroundActive ? $0 : nil }
                 ?? scenes.first(where: { $0.activationState == .foregroundActive })
             guard let scene else { return }
+            self.installThreeFingerGesture(in: scene)
 
             if self.installedScene === scene,
                let window = self.overlayWindow,
@@ -745,6 +747,20 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
             self.handle = handle
             self.positionHandle()
             self.bringToFront()
+        }
+    }
+
+    private func installThreeFingerGesture(in scene: UIWindowScene) {
+        for window in scene.windows where window !== overlayWindow && !window.isHidden {
+            guard !tripleTapWindows.contains(window) else { continue }
+            let tap = UITapGestureRecognizer(target: self, action: #selector(openSwitcher))
+            tap.numberOfTouchesRequired = 3
+            tap.numberOfTapsRequired = 1
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesBegan = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            tripleTapWindows.add(window)
         }
     }
 
