@@ -36,6 +36,7 @@ workflows:
 
           EXPECTED="$(printf '%s\n' \
             'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerViewController.swift' \
             'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppSkeletonBanner.swift' \
             'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift' \
             'LiveContainerSwiftUI/Views/LCTabView.swift' \
