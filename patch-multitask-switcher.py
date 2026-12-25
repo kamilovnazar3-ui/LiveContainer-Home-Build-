@@ -145,17 +145,17 @@ replace_once(
 replace_once(
     """    @objc public func addRunningAppWithInfo(_ appInfo: LCAppInfo?, appUUID: String, view: UIView?) {
         guard isDockEnabled() else { return }
-
+        
         if apps.contains(where: { $0.appUUID == appUUID }) {
             return
         }
-
+        
         let appName = appInfo?.displayName() ?? "Unknown App"
         let appModel = DockAppModel(appName: appName, appUUID: appUUID, appInfo: appInfo, view: view)
-
+        
         DispatchQueue.main.async {
             self.apps.append(appModel)
-
+            
             if self.apps.count == 1 {
                 self.showDock()
             } else if self.isVisible {
