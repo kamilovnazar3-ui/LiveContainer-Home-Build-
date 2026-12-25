@@ -662,11 +662,4 @@ replace_once(
         .onChange(of: installedAppIDs) { _ in synchronizeInstalledApps() }""",
     "observe custom app icon changes on the Home Screen"
 )
-replace_once(
-    tabs,
-    "Image(uiImage: app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())",
-    "Image(uiImage: LCCustomAppIconStore.image(for: app.appInfo) ?? app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())",
-    "display custom icons on Home Screen pages"
-)
-
 print("Home Screen pages, icon-only tabs, and bottom install action patched.")
