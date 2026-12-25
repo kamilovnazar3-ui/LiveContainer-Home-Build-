@@ -415,4 +415,11 @@ replace_once(
     "apply appearance app-wide, including native materials"
 )
 
+# Normalize trailing whitespace introduced by multiline Swift replacement blocks.
+dock_source = dock.read_text()
+normalized_dock_source = "\n".join(line.rstrip() for line in dock_source.splitlines()) + "\n"
+if normalized_dock_source != dock_source:
+    dock.write_text(normalized_dock_source)
+    print("Normalized trailing whitespace in MultitaskDockView.swift")
+
 print("Switcher polish and appearance patch completed.")
