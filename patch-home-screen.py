@@ -510,7 +510,7 @@ enum LCCustomAppIconStore {
     }
 
     private static func fileURL(for appInfo: LCAppInfo) -> URL {
-        LCPath.lcGroupDataPath
+        LCPath.lcGroupDocPath
             .appendingPathComponent("CustomAppIcons", isDirectory: true)
             .appendingPathComponent("\(identity(for: appInfo)).png")
     }
