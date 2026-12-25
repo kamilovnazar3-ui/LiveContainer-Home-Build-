@@ -940,7 +940,13 @@ static NSString * const LCGuestSwitcherRequestNotification =
                    name:UIWindowDidBecomeVisibleNotification object:nil];
     [center addObserver:self selector:@selector(applicationDidBecomeActive:)
                    name:UIApplicationDidBecomeActiveNotification object:nil];
-    [self installCurrentWindows];
+    // LivePlugInMain starts this relay immediately before invoking the guest
+    // executable's entry point. Do not touch UIApplication/windows yet: doing
+    // so here can instantiate UIApplication before UIApplicationMain. The
+    // observers above are already armed and will catch windows as they appear.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self installCurrentWindows];
+    });
 }
 
 - (void)installCurrentWindows {
