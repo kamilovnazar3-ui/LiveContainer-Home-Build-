@@ -301,10 +301,12 @@ private struct SwitcherSnapshotView: UIViewRepresentable {
 @available(iOS 16.0, *)
 private final class SwitcherSnapshotContainer: UIView {
     private let snapshot: UIView
+    private let snapshotSize: CGSize
     private let cropRect: CGRect
 
     init(snapshot: UIView, cropRect: CGRect) {
         self.snapshot = snapshot
+        self.snapshotSize = snapshot.bounds.size
         self.cropRect = cropRect
         super.init(frame: .zero)
         clipsToBounds = true
@@ -321,8 +323,8 @@ private final class SwitcherSnapshotContainer: UIView {
         let offsetX = (bounds.width - cropRect.width * scale) / 2 - cropRect.minX * scale
         let offsetY = (bounds.height - cropRect.height * scale) / 2 - cropRect.minY * scale
         snapshot.frame = CGRect(x: offsetX, y: offsetY,
-                                width: snapshot.bounds.width * scale,
-                                height: snapshot.bounds.height * scale)
+                                width: snapshotSize.width * scale,
+                                height: snapshotSize.height * scale)
     }
 }
 """,
