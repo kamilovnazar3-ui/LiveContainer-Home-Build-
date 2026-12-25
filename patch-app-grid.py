@@ -468,6 +468,7 @@ struct LCAppSkeletonBanner: View {
 print(f'Patched hidden-app placeholder: {skeleton.relative_to(root)}')
 
 # Add native long-press drag-and-drop reordering to the app grid.
+# Build trigger: validate the updated app-switcher swipe-to-close integration.
 app_list.write_text(app_list.read_text() + r"""
 
 private struct AppGridReorderDelegate: DropDelegate {
