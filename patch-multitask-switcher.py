@@ -893,3 +893,219 @@ private final class EdgeMultitaskHandleView: UIView {
     }
 }
 ''')
+
+
+# Route the three-finger gesture from the guest process to the host.
+# A multitask guest owns the UIWindow receiving touch events; host-side
+# recognizers attached to remote app views do not reliably receive them.
+live_process = root / "LiveProcess/LivePlugIn.m"
+live_source = live_process.read_text()
+if "LCGuestTripleTapRelay" in live_source:
+    raise SystemExit("Guest triple-tap relay is already present; refusing a duplicate patch.")
+
+guest_relay = r'''
+#import <CoreFoundation/CoreFoundation.h>
+
+static NSString * const LCGuestSwitcherRequestNotification =
+    @"com.kamilovnazar3.livecontainer.switcher.request";
+
+@interface LCGuestTripleTapRelay : NSObject <UIGestureRecognizerDelegate>
+@property(nonatomic) NSHashTable<UIWindow *> *installedWindows;
++ (instancetype)shared;
+- (void)start;
+@end
+
+@implementation LCGuestTripleTapRelay
+
++ (instancetype)shared {
+    static LCGuestTripleTapRelay *relay;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        relay = [LCGuestTripleTapRelay new];
+    });
+    return relay;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _installedWindows = [NSHashTable weakObjectsHashTable];
+    }
+    return self;
+}
+
+- (void)start {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(windowBecameVisible:)
+                   name:UIWindowDidBecomeVisibleNotification object:nil];
+    [center addObserver:self selector:@selector(applicationDidBecomeActive:)
+                   name:UIApplicationDidBecomeActiveNotification object:nil];
+    [self installCurrentWindows];
+}
+
+- (void)installCurrentWindows {
+    UIApplication *application = UIApplication.sharedApplication;
+    for (UIWindow *window in application.windows) {
+        [self installInWindow:window];
+    }
+    for (UIScene *scene in application.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            [self installInWindow:window];
+        }
+    }
+}
+
+- (void)windowBecameVisible:(NSNotification *)notification {
+    if ([notification.object isKindOfClass:UIWindow.class]) {
+        [self installInWindow:(UIWindow *)notification.object];
+    }
+}
+
+- (void)applicationDidBecomeActive:(NSNotification *)notification {
+    [self installCurrentWindows];
+}
+
+- (void)installInWindow:(UIWindow *)window {
+    if (!window || [self.installedWindows containsObject:window]) return;
+    [self.installedWindows addObject:window];
+
+    UITapGestureRecognizer *gesture =
+        [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                action:@selector(threeFingerTap:)];
+    gesture.numberOfTouchesRequired = 3;
+    gesture.numberOfTapsRequired = 1;
+    gesture.cancelsTouchesInView = NO;
+    gesture.delaysTouchesBegan = NO;
+    gesture.delaysTouchesEnded = NO;
+    gesture.delegate = self;
+    window.multipleTouchEnabled = YES;
+    [window addGestureRecognizer:gesture];
+}
+
+- (void)threeFingerTap:(UITapGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateRecognized) return;
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        (__bridge CFStringRef)LCGuestSwitcherRequestNotification,
+        NULL, NULL, true);
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return YES;
+}
+
+@end
+'''
+
+marker = '#import "../LiveContainer/LCSharedUtils.h"'
+if live_source.count(marker) != 1:
+    raise SystemExit("Guest relay import point: expected exactly one match.")
+live_source = live_source.replace(marker, marker + "\n\n" + guest_relay, 1)
+
+main_marker = '''    NSDictionary *appInfo = LivePlugInHandler.retrievedAppInfo;
+
+    configError = LCRunGuestExtension(appInfo, argc, argv, envp, apple);'''
+main_replacement = '''    NSDictionary *appInfo = LivePlugInHandler.retrievedAppInfo;
+
+    // Install inside the actual guest process: its UIWindow receives the
+    // three-finger touch sequence. The Darwin notification relays the request
+    // to the single host-side switcher without presenting a second UI here.
+    [[LCGuestTripleTapRelay shared] start];
+
+    configError = LCRunGuestExtension(appInfo, argc, argv, envp, apple);'''
+if live_source.count(main_marker) != 1:
+    raise SystemExit("Guest relay startup point: expected exactly one match.")
+live_source = live_source.replace(main_marker, main_replacement, 1)
+live_process.write_text(live_source)
+print("Installed guest-process three-finger gesture relay")
+
+# The host-side remote UIView recognizers are deliberately disabled. Touches
+# are observed in LiveProcess and relayed to this one host-side presentation.
+replace_once(
+    """    private var isObservingLifecycle = false
+    private let tripleTapWindows = NSHashTable<UIWindow>.weakObjects()
+    private let tripleTapViews = NSHashTable<UIView>.weakObjects()
+""",
+    """    private var isObservingLifecycle = false
+    private var isObservingGuestSwitcherRequest = false
+""",
+    "replace unreliable host-side touch recognizers with guest relay"
+)
+
+replace_once(
+    """        if !isObservingLifecycle {
+            isObservingLifecycle = true
+""",
+    """        if !isObservingGuestSwitcherRequest {
+            isObservingGuestSwitcherRequest = true
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                Unmanaged.passUnretained(self).toOpaque(),
+                { _, _, _, _, _ in
+                    DispatchQueue.main.async {
+                        let manager = MultitaskDockManager.shared
+                        guard !manager.apps.isEmpty else { return }
+                        manager.showAppSwitcher()
+                    }
+                },
+                "com.kamilovnazar3.livecontainer.switcher.request" as CFString,
+                nil,
+                .deliverImmediately
+            )
+        }
+
+        if !isObservingLifecycle {
+            isObservingLifecycle = true
+""",
+    "listen for guest-process three-finger requests in the host"
+)
+
+replace_once(
+    """    private func installThreeFingerGesture(in scene: UIWindowScene) {
+        for app in apps {
+            if let appView = app.view {
+                installThreeFingerGesture(on: appView)
+            }
+        }
+        for window in scene.windows where window !== overlayWindow && !window.isHidden {
+            guard !tripleTapWindows.contains(window) else { continue }
+            let tap = UITapGestureRecognizer(target: self, action: #selector(openSwitcher))
+            tap.numberOfTouchesRequired = 3
+            tap.numberOfTapsRequired = 1
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesBegan = false
+            tap.delegate = self
+            window.isMultipleTouchEnabled = true
+            window.addGestureRecognizer(tap)
+            tripleTapWindows.add(window)
+        }
+    }
+
+    func installThreeFingerGesture(on view: UIView) {
+        guard !tripleTapViews.contains(view) else { return }
+        view.isMultipleTouchEnabled = true
+        let tap = UITapGestureRecognizer(target: self, action: #selector(openSwitcher))
+        tap.numberOfTouchesRequired = 3
+        tap.numberOfTapsRequired = 1
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delegate = self
+        view.addGestureRecognizer(tap)
+        tripleTapViews.add(view)
+    }
+""",
+    """    private func installThreeFingerGesture(in scene: UIWindowScene) {
+        // Gesture recognition lives in LiveProcess, where the guest UIWindow
+        // receives the real touch stream. This host method is intentionally empty.
+    }
+
+    func installThreeFingerGesture(on view: UIView) {
+        // Kept as a compatibility no-op for existing app registration call sites.
+    }
+""",
+    "remove duplicate host-side recognizer installation"
+)
+
+print("Three-finger input now routes guest UIWindow → Darwin relay → existing host switcher.")
