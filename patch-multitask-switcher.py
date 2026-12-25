@@ -398,6 +398,23 @@ dock.write_text(dock.read_text() + r'''
 // Plain-text diagnostics are written by the host process into Documents,
 // which is already exposed in the iOS Files app by the upstream Info.plist.
 private enum LCTripleTapFileLogger {
+    private static var importedGuestLogOffset: UInt64 = 0
+
+    static func importGuestLog() {
+        guard let groupURL = LCSharedUtils.appGroupPath() else { return }
+        let guestURL = groupURL.appendingPathComponent("Library/Logs/LiveContainer-TripleTap-Guest.log")
+        guard let data = try? Data(contentsOf: guestURL) else { return }
+        let currentSize = UInt64(data.count)
+        if currentSize < importedGuestLogOffset { importedGuestLogOffset = 0 }
+        guard currentSize > importedGuestLogOffset else { return }
+        let newData = data.dropFirst(Int(importedGuestLogOffset))
+        let text = String(decoding: newData, as: UTF8.self)
+        importedGuestLogOffset = currentSize
+        for line in text.split(separator: "\n") {
+            append("Guest trace: \(line)")
+        }
+    }
+
     static func append(_ message: String) {
         let fileManager = FileManager.default
         guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
@@ -751,10 +768,12 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
     }
 
     @objc private func sceneLifecycleChanged(_ notification: Notification) {
+        LCTripleTapFileLogger.importGuestLog()
         installForActiveScene(preferredScene: notification.object as? UIWindowScene)
     }
 
     @objc private func applicationDidBecomeActive(_ notification: Notification) {
+        LCTripleTapFileLogger.importGuestLog()
         installForActiveScene()
     }
 
@@ -942,6 +961,39 @@ guest_relay = r'''
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
 
+static void LCGuestTripleTapWriteLog(NSString *message) {
+    @autoreleasepool {
+        NSString *groupID = LCSharedUtils.appGroupID;
+        NSURL *groupURL = [[NSFileManager defaultManager]
+            containerURLForSecurityApplicationGroupIdentifier:groupID];
+        if (!groupURL) return;
+        NSURL *directory = [groupURL URLByAppendingPathComponent:@"Library/Logs" isDirectory:YES];
+        NSError *error = nil;
+        [[NSFileManager defaultManager] createDirectoryAtURL:directory
+                                 withIntermediateDirectories:YES
+                                                  attributes:nil
+                                                       error:&error];
+        if (error) return;
+        NSURL *fileURL = [directory URLByAppendingPathComponent:@"LiveContainer-TripleTap-Guest.log"];
+        NSString *line = [NSString stringWithFormat:@"%@ %@\n", NSDate.date, message ?: @"(empty)"];
+        NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:fileURL.path]) {
+            NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:fileURL.path];
+            if (handle) {
+                @try {
+                    [handle seekToEndOfFile];
+                    [handle writeData:data];
+                    [handle closeFile];
+                } @catch (__unused NSException *exception) {
+                    [handle closeFile];
+                }
+            }
+        } else {
+            [data writeToURL:fileURL options:NSDataWritingAtomic error:nil];
+        }
+    }
+}
+
 static NSString * const LCGuestSwitcherRequestNotification =
     @"com.kamilovnazar3.livecontainer.switcher.request";
 
@@ -976,6 +1028,7 @@ static NSString * const LCGuestSwitcherRequestNotification =
 }
 
 - (void)start {
+    LCGuestTripleTapWriteLog([NSString stringWithFormat:@"relay start invoked; mainThread=%d", NSThread.isMainThread]);
     // LiveProcess is an App Extension: never use UIApplication.sharedApplication.
     // The guest executable is loaded after this method, so hook both the UIKit
     // visibility notification and UIWindow's makeKeyAndVisible entry point.
@@ -992,6 +1045,7 @@ static NSString * const LCGuestSwitcherRequestNotification =
                name:UIWindowDidBecomeVisibleNotification
              object:nil];
     NSLog(@"[LCTripleTap] guest relay started pid=%d", getpid());
+    LCGuestTripleTapWriteLog([NSString stringWithFormat:@"relay started; pid=%d", getpid()]);
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.kamilovnazar3.livecontainer.tripleTap.relayStarted"),
@@ -1001,6 +1055,7 @@ static NSString * const LCGuestSwitcherRequestNotification =
 - (void)windowBecameVisible:(NSNotification *)notification {
     if ([notification.object isKindOfClass:UIWindow.class]) {
         UIWindow *window = (UIWindow *)notification.object;
+        LCGuestTripleTapWriteLog([NSString stringWithFormat:@"window became visible; window=%p hidden=%d", window, window.hidden]);
         dispatch_async(dispatch_get_main_queue(), ^{
             [self installInWindow:window];
         });
@@ -1010,6 +1065,7 @@ static NSString * const LCGuestSwitcherRequestNotification =
 - (void)installInWindow:(UIWindow *)window {
     if (!window || [self.installedWindows containsObject:window]) return;
     [self.installedWindows addObject:window];
+    LCGuestTripleTapWriteLog([NSString stringWithFormat:@"installing recognizer; window=%p hidden=%d", window, window.hidden]);
     NSLog(@"[LCTripleTap] installed on guest window=%p hidden=%d", window, window.hidden);
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
@@ -1031,6 +1087,7 @@ static NSString * const LCGuestSwitcherRequestNotification =
 
 - (void)threeFingerTap:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateRecognized) return;
+    LCGuestTripleTapWriteLog([NSString stringWithFormat:@"three-finger gesture recognized; pid=%d", getpid()]);
     NSLog(@"[LCTripleTap] three-finger gesture recognized pid=%d", getpid());
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
@@ -1070,6 +1127,7 @@ main_replacement = '''    NSDictionary *appInfo = LivePlugInHandler.retrievedApp
     // Install inside the actual guest process: its UIWindow receives the
     // three-finger touch sequence. The Darwin notification relays the request
     // to the single host-side switcher without presenting a second UI here.
+    LCGuestTripleTapWriteLog(@"LivePlugInMain reached guest relay startup");
     [[LCGuestTripleTapRelay shared] start];
 
     configError = LCRunGuestExtension(appInfo, argc, argv, envp, apple);'''
@@ -1099,6 +1157,7 @@ replace_once(
     """        if !isObservingGuestSwitcherRequest {
             isObservingGuestSwitcherRequest = true
             LCTripleTapFileLogger.append("Host: switcher listener started")
+            LCTripleTapFileLogger.importGuestLog()
 
             for eventName in [
                 "com.kamilovnazar3.livecontainer.tripleTap.relayStarted",
