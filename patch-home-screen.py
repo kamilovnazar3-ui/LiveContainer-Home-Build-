@@ -257,7 +257,7 @@ private struct LCHomeScreenView: View {
                             }
                         }
                         .padding(.horizontal, 16)
-                        .padding(.top, 28)
+                        .padding(.top, 52)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .contentShape(Rectangle())
                         .onDrop(of: [.text], isTargeted: nil) { _ in
