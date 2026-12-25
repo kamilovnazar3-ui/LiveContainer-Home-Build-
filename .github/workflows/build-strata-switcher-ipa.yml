@@ -111,7 +111,6 @@ jobs:
             -scheme "$SCHEME" \
             -archivePath "$ARCHIVE_PATH.xcarchive" \
             -sdk iphoneos \
-            -arch arm64 \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             IPHONEOS_DEPLOYMENT_TARGET=16.0 \
