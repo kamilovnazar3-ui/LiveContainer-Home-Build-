@@ -51,6 +51,7 @@ for relative in (
     "LiveContainerSwiftUI/Views/StrataPairingRecord.swift",
     "LiveContainerSwiftUI/Views/StrataJITHandoff.swift",
     "ShareExtension/StrataJITWorker.swift",
+    "ShareExtension/StrataJITScriptSafety.swift",
     "ShareExtension/EXExtensionContextImplementationHook.m",
     "LiveProcess/StrataJITGuestGate.h",
     "LiveProcess/StrataJITGuestGate.m",
