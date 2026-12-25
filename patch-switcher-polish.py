@@ -184,7 +184,9 @@ replace_once(
                             .padding(.vertical, 18)
                         }
                         .onAppear {
-                            if let firstApp = dockManager.apps.reversed().first {
+                            if let foregroundUUID = dockManager.switcherForegroundAppUUID {
+                                proxy.scrollTo(foregroundUUID, anchor: .center)
+                            } else if let firstApp = dockManager.apps.reversed().first {
                                 proxy.scrollTo(firstApp.appUUID, anchor: .center)
                             }
                             withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
