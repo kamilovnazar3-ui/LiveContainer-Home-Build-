@@ -16,7 +16,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
     print(f'Patched {label}: {path.relative_to(root)}')
 
 
-# Only presentation files are changed. App models, launch paths, SideStore and dependencies remain untouched.
+# UI-only changes: preserve app models, install/launch paths, SideStore integration and dependencies.
 app_list = root / 'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift'
 replace_once(
     app_list,
@@ -75,6 +75,81 @@ replace_once(
     '.navigationTitle("lc.appList.myApps".loc)',
     '.navigationTitle("")',
     'remove the My Apps navigation title'
+)
+
+# Move the built-in SideStore launcher from the app-list toolbar into Settings.
+replace_once(
+    app_list,
+    `                ToolbarItem(placement: .topBarLeading) {
+                    if(UserDefaults.sideStoreExist()) {
+                        Button {
+                            LCUtils.openSideStore(delegate: self)
+                        } label: {
+                            IconImageView(icon: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(darkModeIcon))
+                                .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
+
+                        }
+                    } else {
+                        Button("Help", systemImage: "questionmark") {
+                            helpPresent = true
+                        }
+                    }
+                    
+
+                }
+`,
+    '',
+    'remove SideStore and Help from the app-list toolbar'
+)
+
+replace_once(
+    app_list,
+    `                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Sort by", selection: $sharedAppSortManager.appSortType) {
+                            ForEach(AppSortType.allCases, id: \\.self) { sortType in
+                                Label(sortType.displayName, systemImage: sortType.systemImage)
+                                    .tag(sortType)
+                            }
+                        }
+                        .onChange(of: sharedAppSortManager.appSortType) { newValue in
+                            if sharedAppSortManager.appSortType == .custom {
+                                customSortViewPresent = true
+                            }
+                        }
+                        if sharedAppSortManager.appSortType == .custom {
+                            Divider()
+                            
+                            Button {
+                                customSortViewPresent = true
+                            } label: {
+                                Label("lc.appList.sort.customManage".loc, systemImage: "slider.horizontal.3")
+                            }
+                        }
+                    } label: {
+                        Label("Sort by", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                }
+`,
+    '',
+    'remove the sort toolbar button now that apps are reordered by drag-and-drop'
+)
+
+const settings = root / 'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift'
+replace_once(
+    settings,
+    '            Form {',
+    `            Form {
+                if UserDefaults.sideStoreExist() {
+                    Section {
+                        Button {
+                            LCUtils.openSideStore()
+                        } label: {
+                            Label("SideStore", systemImage: "shippingbox")
+                        }
+                    }
+                }`,
+    'add SideStore launcher to Settings'
 )
 
 replace_once(
@@ -350,6 +425,6 @@ private struct AppGridReorderDelegate: DropDelegate {
 }
 """)
 
-print('App grid patch completed. No app model, launch, sorting, installation, SideStore, or dependency code was modified.')
+print('App grid and Settings patch completed. Built-in SideStore integration remains intact; only its launcher location changed.')
 
 # UI-only patch: preserve the upstream app model and SideStore implementation unchanged.
