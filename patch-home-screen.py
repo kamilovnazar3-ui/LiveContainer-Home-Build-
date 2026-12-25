@@ -26,7 +26,6 @@ replace_once(
     case settings
 }""",
     """public enum LCTabIdentifier: Hashable {
-    case home
     case apps
     case tweaks
     case settings
@@ -38,8 +37,8 @@ replace_once(
 replace_once(
     shared,
     "@Published var selectedTab: LCTabIdentifier = .apps",
-    "@Published var selectedTab: LCTabIdentifier = .home",
-    "open the Home Screen on launch"
+    "@Published var selectedTab: LCTabIdentifier = .apps",
+    "keep the native Apps list as the launch screen"
 )
 
 tabs = root / "LiveContainerSwiftUI/Views/LCTabView.swift"
@@ -48,10 +47,8 @@ replace_once(
     """import Foundation
 import SwiftUI""",
     """import Foundation
-import SwiftUI
-import UIKit
-import UniformTypeIdentifiers""",
-    "home screen drag-and-drop imports"
+import SwiftUI""",
+    "retain only the required tab-view imports"
 )
 
 replace_once(
@@ -90,10 +87,6 @@ replace_once(
                 .tag(LCTabIdentifier.settings)
         }""",
     """        TabView(selection: $sharedModel.selectedTab) {
-            LCHomeScreenView()
-                .tabItem { Image(systemName: "house.fill") }
-                .tag(LCTabIdentifier.home)
-
             LCAppListView()
                 .tabItem { Image(systemName: "square.grid.2x2.fill") }
                 .tag(LCTabIdentifier.apps)
@@ -208,292 +201,6 @@ replace_once(
         }""",
     "route bottom install action to the existing IPA picker"
 )
-
-# Add a paged Home Screen. App order is stored by stable app identifier, independently of list sorting.
-tabs.write_text(tabs.read_text() + r"""
-
-private struct LCHomeScreenView: View {
-    @EnvironmentObject private var sharedModel: SharedModel
-    @AppStorage("LCHomeScreenPages", store: LCUtils.appGroupUserDefault) private var pagesRaw = ""
-    @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
-    @State private var selectedPage = 0
-    @State private var draggedAppID: String?
-    @State private var launchError = ""
-
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 4)
-    private let maximumIconsPerPage = 24
-
-    private var allApps: [LCAppModel] {
-        sharedModel.apps
-    }
-
-    private var storedPages: [[String]] {
-        guard !pagesRaw.isEmpty else { return [[]] }
-        let pages = pagesRaw.split(separator: ";", omittingEmptySubsequences: false)
-            .map { page in page.split(separator: ",").map(String.init) }
-        return pages.isEmpty ? [[]] : pages
-    }
-
-    private func uniqueID(for app: LCAppModel) -> String? {
-        guard let bundleID = app.appInfo.bundleIdentifier(),
-              let relativePath = app.appInfo.relativeBundlePath else { return nil }
-        let scope = app.appInfo.isShared ? "shared" : "local"
-        return "\(scope):\(bundleID):\(relativePath)"
-    }
-
-    private var appByID: [String: LCAppModel] {
-        // App metadata can temporarily contain duplicate entries while local/shared
-        // app discovery is being refreshed. Dictionary(uniqueKeysWithValues:) traps
-        // on duplicates and would terminate the host during the first SwiftUI render.
-        var result: [String: LCAppModel] = [:]
-        for app in allApps {
-            guard let id = uniqueID(for: app), result[id] == nil else { continue }
-            result[id] = app
-        }
-        return result
-    }
-
-    private var installedAppIDs: [String] {
-        allApps.compactMap { uniqueID(for: $0) }
-    }
-
-    private var pageCount: Int { max(storedPages.count, 1) }
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 12) {
-                TabView(selection: $selectedPage) {
-                    ForEach(0..<pageCount, id: \.self) { pageIndex in
-                        LazyVGrid(columns: columns, alignment: .center, spacing: 19) {
-                            ForEach(storedPages[pageIndex], id: \.self) { appID in
-                                if let app = appByID[appID] {
-                                    appTile(app, appID: appID, pageIndex: pageIndex)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 52)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .contentShape(Rectangle())
-                        .onDrop(of: [.text], isTargeted: nil) { _ in
-                            moveDraggedApp(to: pageIndex, before: nil)
-                        }
-                        .tag(pageIndex)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-
-                HStack(spacing: 14) {
-                    HStack(spacing: 7) {
-                        ForEach(0..<pageCount, id: \.self) { index in
-                            Circle()
-                                .fill(index == selectedPage ? Color.white : Color.white.opacity(0.35))
-                                .frame(width: 6, height: 6)
-                                .padding(6)
-                                .contentShape(Rectangle())
-                                .onTapGesture { selectedPage = index }
-                                .onDrop(of: [.text], isTargeted: nil) { _ in
-                                    moveDraggedApp(to: index, before: nil)
-                                }
-                        }
-                    }
-
-                    Button {
-                        addPage()
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 19, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.85))
-                    }
-                    .accessibilityLabel("Add Home Screen page")
-                    .onDrop(of: [.text], isTargeted: nil) { _ in
-                        guard let draggedAppID else { return false }
-                        var pages = storedPages
-                        for index in pages.indices {
-                            pages[index].removeAll { $0 == draggedAppID }
-                        }
-                        pages.append([draggedAppID])
-                        save(pages)
-                        selectedPage = pages.count - 1
-                        self.draggedAppID = nil
-                        return true
-                    }
-                }
-                .padding(.bottom, 8)
-            }
-            .ignoresSafeArea(edges: .top)
-        }
-        .onAppear { synchronizeInstalledApps() }
-        .onChange(of: installedAppIDs) { _ in synchronizeInstalledApps() }
-        .onChange(of: pageCount) { count in
-            selectedPage = min(selectedPage, max(count - 1, 0))
-        }
-        .alert("Unable to launch app", isPresented: Binding(
-            get: { !launchError.isEmpty },
-            set: { if !$0 { launchError = "" } }
-        )) {
-            Button("OK", role: .cancel) { launchError = "" }
-        } message: {
-            Text(launchError)
-        }
-    }
-
-    private func appTile(_ app: LCAppModel, appID: String, pageIndex: Int) -> some View {
-        LCHomeScreenAppTile(
-            app: app,
-            appID: appID,
-            pageIndex: pageIndex,
-            draggedAppID: $draggedAppID,
-            darkModeIcon: darkModeIcon,
-            iconRefresh: iconRefresh,
-            onLaunch: launch,
-            onDrop: { page, target in moveDraggedApp(to: page, before: target) }
-        )
-    }
-
-    private func launch(_ app: LCAppModel) {
-        Task {
-            if app.uiIsLocked && !sharedModel.isHiddenAppUnlocked {
-                do {
-                    guard try await LCUtils.authenticateUser() else { return }
-                } catch {
-                    await MainActor.run { launchError = error.localizedDescription }
-                    return
-                }
-            }
-            do {
-                try await app.runApp(multitask: nil)
-            } catch {
-                await MainActor.run { launchError = error.localizedDescription }
-            }
-        }
-    }
-
-    private func addPage() {
-        var pages = storedPages
-        pages.append([])
-        save(pages)
-        selectedPage = pages.count - 1
-    }
-
-    private func synchronizeInstalledApps() {
-        let installedIDs = allApps.compactMap { uniqueID(for: $0) }
-        let installed = Set(installedIDs)
-        var pages = storedPages
-
-        // Repair stale/duplicated IDs in persisted layouts before SwiftUI ForEach
-        // receives them. Duplicate identities can confuse diffing and view updates.
-        var seen = Set<String>()
-        pages = pages.map { page in
-            page.filter { id in
-                installed.contains(id) && seen.insert(id).inserted
-            }
-        }
-
-        var placed = seen
-        for id in installedIDs where !placed.contains(id) {
-            if let page = pages.indices.first(where: { pages[$0].count < maximumIconsPerPage }) {
-                pages[page].append(id)
-            } else {
-                pages.append([id])
-            }
-            placed.insert(id)
-        }
-        if pages.isEmpty { pages = [[]] }
-        save(pages)
-    }
-
-    private func moveDraggedApp(to destinationPage: Int, before targetID: String?) -> Bool {
-        guard let draggedAppID else { return false }
-        var pages = storedPages
-        guard pages.indices.contains(destinationPage) else { return false }
-
-        if targetID == draggedAppID {
-            self.draggedAppID = nil
-            return true
-        }
-
-        for index in pages.indices {
-            pages[index].removeAll { $0 == draggedAppID }
-        }
-
-        let targetIndex: Int
-        if let targetID, let index = pages[destinationPage].firstIndex(of: targetID) {
-            targetIndex = index
-        } else {
-            // On a full page, insert before the final icon so that icon can flow
-            // to the next page instead of pushing the dragged icon off this page.
-            targetIndex = min(pages[destinationPage].count, maximumIconsPerPage - 1)
-        }
-
-        pages[destinationPage].insert(draggedAppID, at: targetIndex)
-
-        var pageIndex = destinationPage
-        while pages[pageIndex].count > maximumIconsPerPage {
-            let overflow = pages[pageIndex].removeLast()
-            if pageIndex + 1 >= pages.count {
-                pages.append([])
-            }
-            pages[pageIndex + 1].insert(overflow, at: 0)
-            pageIndex += 1
-        }
-
-        save(pages)
-        selectedPage = destinationPage
-        self.draggedAppID = nil
-        return true
-    }
-
-    private func save(_ pages: [[String]]) {
-        pagesRaw = pages.map { $0.joined(separator: ",") }.joined(separator: ";")
-    }
-}
-
-private struct LCHomeScreenAppTile: View {
-    @ObservedObject var app: LCAppModel
-    let appID: String
-    let pageIndex: Int
-    @Binding var draggedAppID: String?
-    let darkModeIcon: Bool
-    let iconRefresh: Int
-    let onLaunch: (LCAppModel) -> Void
-    let onDrop: (Int, String?) -> Bool
-
-    @ViewBuilder
-    var body: some View {
-        if !app.uiIsHidden {
-            Button {
-                onLaunch(app)
-            } label: {
-                VStack(spacing: 5) {
-                    Image(uiImage: LCCustomAppIconStore.image(for: app.appInfo) ?? app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 58, height: 58)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .id(iconRefresh)
-                    Text(app.displayName)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onDrag {
-                draggedAppID = appID
-                return NSItemProvider(object: appID as NSString)
-            }
-            .onDrop(of: [.text], isTargeted: nil) { _ in
-                onDrop(pageIndex, appID)
-            }
-        }
-    }
-}
-""")
-
 
 # Reuse custom icons in both the Home Screen and the app-list tiles.
 banner = root / "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift"
