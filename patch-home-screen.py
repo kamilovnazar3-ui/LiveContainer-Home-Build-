@@ -292,6 +292,7 @@ private struct LCHomeScreenView: View {
                 }
                 .padding(.bottom, 8)
             }
+            .ignoresSafeArea(edges: .top)
         }
         .onAppear { synchronizeInstalledApps() }
         .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }
