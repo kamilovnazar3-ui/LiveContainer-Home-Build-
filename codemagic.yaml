@@ -33,12 +33,36 @@ workflows:
       - name: Install build and SideStore packaging tools
         script: |
           set -euo pipefail
-          brew install xcbeautify ldid wget
+          brew install xcbeautify ldid wget xcodegen
           curl -L --fail --retry 3 \
             -o "$CM_BUILD_DIR/dylibify" \
             https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
           chmod +x "$CM_BUILD_DIR/dylibify"
           sudo mv "$CM_BUILD_DIR/dylibify" /usr/local/bin/dylibify
+
+      - name: Build the pinned StikJIT XCFramework
+        script: |
+          set -euo pipefail
+          SOURCE_DIR="$CM_BUILD_DIR/LiveContainer"
+          STIKJIT_DIR="$CM_BUILD_DIR/stikjit-source"
+          mkdir -p "$SOURCE_DIR/Vendor/StikJIT"
+          cd "$STIKJIT_DIR"
+          xcodegen generate
+          xcodebuild archive \
+            -project StikJIT.xcodeproj \
+            -scheme StikJIT \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/StikJIT-iOS.xcarchive \
+            -configuration Release \
+            IPHONEOS_DEPLOYMENT_TARGET=17.4 \
+            SWIFT_VERSION=5.0 \
+            SKIP_INSTALL=NO \
+            BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
+            CODE_SIGNING_ALLOWED=NO
+          xcodebuild -create-xcframework \
+            -framework build/StikJIT-iOS.xcarchive/Products/Library/Frameworks/StikJIT.framework \
+            -output "$SOURCE_DIR/Vendor/StikJIT/StikJIT.xcframework"
+          test -s "$SOURCE_DIR/Vendor/StikJIT/StikJIT.xcframework/ios-arm64/StikJIT.framework/StikJIT"
 
       - name: Validate patch scripts
         script: |
@@ -107,29 +131,13 @@ workflows:
             'ShareExtension/EXExtensionContextImplementationHook.m' \
             'ShareExtension/StrataJITWorker.swift' \
             'ShareExtension/StrataJITScriptSafety.swift' \
-            'ShareExtension/StikJIT/BundledScript.swift' \
-            'ShareExtension/StikJIT/DDISession.swift' \
-            'ShareExtension/StikJIT/DeveloperDiskImageService.swift' \
-            'ShareExtension/StikJIT/EndpointProbe.swift' \
-            'ShareExtension/StikJIT/IdeviceFFI.swift' \
-            'ShareExtension/StikJIT/JITSession.swift' \
-            'ShareExtension/StikJIT/ProcessInfo+TXM.swift' \
-            'ShareExtension/StikJIT/ScriptRunner.swift' \
-            'ShareExtension/StikJIT/StikJIT.swift' \
-            'ShareExtension/StikJIT/StikJITError.swift' \
-            'ShareExtension/StikJIT/SynchronousDDIDownloader.swift' \
-            'ShareExtension/universal.js' \
-            'ShareExtension/legacy.js' \
             'Vendor/StikJIT/LICENSE' \
             'Vendor/StikJIT/UPSTREAM.txt' \
-            'Vendor/StikJIT/idevice/idevice.h' \
-            'Vendor/StikJIT/idevice/libidevice_ffi.a' \
-            'Vendor/StikJIT/idevice/module.modulemap' \
-            'Vendor/StikJIT/iokit/StikJITIOKit.h' \
-            'Vendor/StikJIT/iokit/module.modulemap' \
+            'Vendor/StikJIT/LICENSE' \
+            'Vendor/StikJIT/UPSTREAM.txt' \
             'xcconfigs/ShareExtension.xcconfig' \
             'LiveContainer/LCBootstrap.m' | sort)"
-          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | sort)"
+          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected source changes; refusing to build:"
             printf '%s\n' "$ACTUAL"
@@ -156,6 +164,17 @@ workflows:
             IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             SWIFT_VERSION=5.0 \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$OUTPUT_DIR/build-xcodebuild.log" | xcbeautify
+
+      - name: Embed StikJIT in the helper extension
+        script: |
+          set -euo pipefail
+          APP="$CM_BUILD_DIR/output/archive.xcarchive/Products/Applications/LiveContainer.app"
+          EXT="$APP/PlugIns/ShareExtension.appex"
+          FRAMEWORK="$CM_BUILD_DIR/LiveContainer/Vendor/StikJIT/StikJIT.xcframework/ios-arm64/StikJIT.framework"
+          test -s "$FRAMEWORK/StikJIT"
+          mkdir -p "$EXT/Frameworks"
+          ditto "$FRAMEWORK" "$EXT/Frameworks/StikJIT.framework"
+          test -s "$EXT/Frameworks/StikJIT.framework/StikJIT"
 
       - name: Package unsigned IPA with SideStore and Built-in JIT helper
         script: |
@@ -190,7 +209,9 @@ workflows:
               "Payload/LiveContainer.app/Frameworks/SideStoreSupport.framework/SideStoreSupport",
               "Payload/LiveContainer.app/PlugIns/LiveProcess.appex/Info.plist",
               "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist",
+              "Payload/LiveContainer.app/PlugIns/ShareExtension.appex/Frameworks/StikJIT.framework/StikJIT",
               "Payload/LiveContainer.app/PlugIns/JITHelper.appex/ShareExtension",
+              "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Frameworks/StikJIT.framework/StikJIT",
           ]
 
           with zipfile.ZipFile(ipa) as archive:
