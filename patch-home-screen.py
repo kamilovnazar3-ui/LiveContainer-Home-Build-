@@ -239,7 +239,6 @@ private struct LCHomeScreenView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .id(iconRefresh)
 
                 HStack(spacing: 14) {
                     HStack(spacing: 7) {
@@ -292,6 +291,7 @@ private struct LCHomeScreenView: View {
                     .scaledToFit()
                     .frame(width: 58, height: 58)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .id(iconRefresh)
                 Text(app.displayName)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white)
