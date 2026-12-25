@@ -135,6 +135,23 @@ workflows:
           print("SideStore App Group and URL scheme: present")
           PY
 
+
+      - name: Send IPA to Telegram
+        script: |
+          set -euo pipefail
+          IPA="$CM_BUILD_DIR/output/LiveContainer-Grid-unsigned.ipa"
+          test -s "$IPA"
+
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            echo "Telegram delivery skipped: TELEGRAM_BOT_TOKEN is not configured."
+            exit 0
+          fi
+
+          curl --fail --silent --show-error --max-time 300 \
+            -F "chat_id=6718645649" \
+            -F "document=@${IPA};type=application/octet-stream;filename=LiveContainer-Grid-unsigned.ipa" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument"
+
     artifacts:
       - output/LiveContainer-Grid-unsigned.ipa
       - output/LiveContainer.xcarchive.tar.gz
