@@ -83,3 +83,4 @@ jobs:
             exit 1
           fi
           echo "PASS: all patches applied and only approved source files changed."
+          # Revalidate the render-server switcher preview and animation patch.
