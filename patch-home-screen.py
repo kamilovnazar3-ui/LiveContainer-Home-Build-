@@ -49,6 +49,7 @@ replace_once(
 import SwiftUI""",
     """import Foundation
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers""",
     "home screen drag-and-drop imports"
 )
@@ -406,53 +407,43 @@ private struct LCHomeScreenView: View {
 
     private func moveDraggedApp(to destinationPage: Int, before targetID: String?) -> Bool {
         guard let draggedAppID else { return false }
-        if draggedAppID == targetID {
+        let pages = storedPages
+        guard pages.indices.contains(destinationPage) else { return false }
+
+        var orderedIDs = pages.flatMap { $0 }
+        guard let sourceIndex = orderedIDs.firstIndex(of: draggedAppID) else {
+            self.draggedAppID = nil
+            return false
+        }
+
+        if let targetID, targetID == draggedAppID {
             self.draggedAppID = nil
             return true
         }
 
-        var pages = storedPages
-        guard pages.indices.contains(destinationPage) else { return false }
-        for index in pages.indices {
-            pages[index].removeAll { $0 == draggedAppID }
-        }
-
-        let page = destinationPage
-        if pages[page].count >= maximumIconsPerPage {
-            if targetID == nil {
-                pages.append([draggedAppID])
-                save(pages)
-                selectedPage = pages.count - 1
-                self.draggedAppID = nil
-                return true
-            }
-
-            var carriedID = pages[page].removeLast()
-            var nextPage = page + 1
-            while true {
-                if nextPage >= pages.count {
-                    pages.append([carriedID])
-                    break
-                }
-                if pages[nextPage].count < maximumIconsPerPage {
-                    pages[nextPage].insert(carriedID, at: 0)
-                    break
-                }
-                let nextOverflow = pages[nextPage].removeLast()
-                pages[nextPage].insert(carriedID, at: 0)
-                carriedID = nextOverflow
-                nextPage += 1
-            }
-        }
-
-        if let targetID, let targetIndex = pages[page].firstIndex(of: targetID) {
-            pages[page].insert(draggedAppID, at: targetIndex)
+        let insertionIndex: Int
+        if let targetID, let targetIndex = orderedIDs.firstIndex(of: targetID) {
+            insertionIndex = targetIndex
         } else {
-            pages[page].append(draggedAppID)
+            insertionIndex = min((destinationPage + 1) * maximumIconsPerPage, orderedIDs.count)
         }
 
-        save(pages)
-        selectedPage = page
+        orderedIDs.remove(at: sourceIndex)
+        let adjustedIndex = max(0, min(
+            insertionIndex - (sourceIndex < insertionIndex ? 1 : 0),
+            orderedIDs.count
+        ))
+        orderedIDs.insert(draggedAppID, at: adjustedIndex)
+
+        let minimumPageCount = max(pages.count, destinationPage + 1)
+        var rebuilt: [[String]] = stride(from: 0, to: orderedIDs.count, by: maximumIconsPerPage).map {
+            Array(orderedIDs[$0..<min($0 + maximumIconsPerPage, orderedIDs.count)])
+        }
+        if rebuilt.isEmpty { rebuilt = [[]] }
+        while rebuilt.count < minimumPageCount { rebuilt.append([]) }
+
+        save(rebuilt)
+        selectedPage = min(destinationPage, rebuilt.count - 1)
         self.draggedAppID = nil
         return true
     }
