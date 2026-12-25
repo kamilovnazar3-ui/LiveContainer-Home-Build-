@@ -53,7 +53,9 @@ replace_once(
     """    @objc public func toggleDockCollapse() {
 """,
     """    @objc public func showAppSwitcher() {
-        guard isDockEnabled(), !apps.isEmpty else { return }
+        // The persistent edge handle is an explicit switcher entry point.
+        // It must work even when the optional dock itself is collapsed/disabled.
+        guard !apps.isEmpty else { return }
 
         DispatchQueue.main.async {
             guard let window = EdgeMultitaskHandleController.shared.overlayWindow else { return }
