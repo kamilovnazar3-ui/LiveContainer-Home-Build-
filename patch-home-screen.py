@@ -617,7 +617,7 @@ replace_once(
 
 replace_once(
     tabs,
-    """    @State private var launchError = """"",
+    '    @State private var launchError = ""',",
     """    @State private var launchError = ""
     @State private var iconRefresh = 0""",
     "refresh Home Screen when custom icons change"
