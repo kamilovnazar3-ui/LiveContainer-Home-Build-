@@ -53,12 +53,6 @@ import SwiftUI""",
 
 replace_once(
     tabs,
-    '    @State var errorInfo = ""',
-    '    @State var errorInfo = ""\n    @State private var showInstallActions = false',
-    "bottom install action dialog state"
-)
-replace_once(
-    tabs,
     """        TabView(selection: $sharedModel.selectedTab) {
             if DataManager.shared.model.multiLCStatus != 2 {
                 LCSourcesView()
@@ -120,22 +114,7 @@ replace_once(
         .onChange(of: sharedModel.selectedTab) { selectedTab in
             guard selectedTab == .install else { return }
             sharedModel.selectedTab = .apps
-            showInstallActions = true
-        }
-        .confirmationDialog("Install App", isPresented: $showInstallActions, titleVisibility: .visible) {
-            Button("Install IPA") {
-                NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: nil)
-            }
-            Button("Install from URL") {
-                NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: "url")
-            }
-            Button("Open Link") {
-                NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: "web")
-            }
-            Button("Help") {
-                NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: "help")
-            }
-            Button("Cancel", role: .cancel) {}
+            NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: nil)
         }""",
     "iPhone-style icon-only tab bar and bottom install action"
 )
@@ -200,6 +179,20 @@ replace_once(
             }
         }""",
     "route bottom install action to the existing IPA picker"
+)
+
+# Remove the stock search field and the navigation-bar strip above the app grid.
+replace_once(
+    app_list,
+    '        .searchable(text: $searchContext.query)',
+    '',
+    'remove the stock app search field'
+)
+replace_once(
+    app_list,
+    '        .navigationViewStyle(StackNavigationViewStyle())',
+    '        .navigationViewStyle(StackNavigationViewStyle())\n        .toolbar(.hidden, for: .navigationBar)',
+    'remove the stock navigation bar and its black top strip'
 )
 
 # Reuse custom icons in both the Home Screen and the app-list tiles.
