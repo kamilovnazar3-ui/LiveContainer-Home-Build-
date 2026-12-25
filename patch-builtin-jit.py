@@ -57,9 +57,6 @@ for relative in (
 ):
     copy_file(strata / relative, root / relative)
 
-    copy_file(strata / "MultitaskSupport/StrataGuestAcknowledgement.h",
-              root / "LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h")
-
 copy_file(
     strata / "MultitaskSupport/StrataGuestAcknowledgement.h",
     root / "LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h"
@@ -94,12 +91,43 @@ xcconfig = root / "xcconfigs/ShareExtension.xcconfig"
 xcconfig.write_text(xcconfig.read_text().rstrip() + """
 
 FRAMEWORK_SEARCH_PATHS = $(inherited) $(SRCROOT)/Vendor/StikJIT/StikJIT.xcframework/ios-arm64
-OTHER_LDFLAGS = $(inherited) -framework StikJIT
-LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
-IPHONEOS_DEPLOYMENT_TARGET = 17.4
 DEAD_CODE_STRIPPING = YES
 """)
-print("Configured ShareExtension to link the StikJIT XCFramework.")
+
+# ShareExtension has target-level overrides in the upstream project file.
+# Put the framework linker option and iOS 17.4 minimum on that target explicitly;
+# target-level OTHER_LDFLAGS and deployment settings otherwise override xcconfig.
+project_file = root / "LiveContainer.xcodeproj/project.pbxproj"
+project_source = project_file.read_text()
+for config_id, config_name in (
+    ("17E23DEB2F443A9300C55733", "Debug"),
+    ("17E23DEC2F443A9300C55733", "Release"),
+):
+    marker = f"\\t\\t{config_id} /* {config_name} */ = {{"
+    start = project_source.find(marker)
+    if start < 0:
+        raise SystemExit(f"Could not find ShareExtension {config_name} build settings.")
+    end_marker = "\\n\\t\\t};"
+    end = project_source.find(end_marker, start)
+    if end < 0:
+        raise SystemExit(f"Could not find end of ShareExtension {config_name} build settings.")
+    end += len(end_marker)
+    block = project_source[start:end]
+    if block.count('OTHER_LDFLAGS = "";') != 1:
+        raise SystemExit(f"Unexpected ShareExtension {config_name} OTHER_LDFLAGS.")
+    if block.count("IPHONEOS_DEPLOYMENT_TARGET = 16.0;") != 1:
+        raise SystemExit(f"Unexpected ShareExtension {config_name} deployment target.")
+    block = block.replace(
+        'OTHER_LDFLAGS = "";',
+        'OTHER_LDFLAGS = ("$(inherited)", "-framework", "StikJIT",);'
+    )
+    block = block.replace(
+        "IPHONEOS_DEPLOYMENT_TARGET = 16.0;",
+        "IPHONEOS_DEPLOYMENT_TARGET = 17.4;"
+    )
+    project_source = project_source[:start] + block + project_source[end:]
+project_file.write_text(project_source)
+print("Configured the ShareExtension target to link StikJIT on iOS 17.4+.")
 
 # Add the helper-facing API to LCUtils.
 utils_h = root / "LiveContainerSwiftUI/Utilities/LCUtils.h"
