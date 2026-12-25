@@ -65,12 +65,34 @@ jobs:
       - name: Install build and SideStore packaging tools
         run: |
           set -euo pipefail
-          brew install xcbeautify ldid wget
+          brew install xcbeautify ldid wget xcodegen
           curl -L --fail --retry 3 \
             -o dylibify \
             https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
           chmod +x dylibify
           sudo mv dylibify /usr/local/bin/dylibify
+
+      - name: Build the pinned StikJIT XCFramework
+        run: |
+          set -euo pipefail
+          mkdir -p source/Vendor/StikJIT
+          cd stikjit-source
+          xcodegen generate
+          xcodebuild archive \
+            -project StikJIT.xcodeproj \
+            -scheme StikJIT \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/StikJIT-iOS.xcarchive \
+            -configuration Release \
+            IPHONEOS_DEPLOYMENT_TARGET=17.4 \
+            SWIFT_VERSION=5.0 \
+            SKIP_INSTALL=NO \
+            BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
+            CODE_SIGNING_ALLOWED=NO
+          xcodebuild -create-xcframework \
+            -framework build/StikJIT-iOS.xcarchive/Products/Library/Frameworks/StikJIT.framework \
+            -output ../source/Vendor/StikJIT/StikJIT.xcframework
+          test -s ../source/Vendor/StikJIT/StikJIT.xcframework/ios-arm64/StikJIT.framework/StikJIT
 
       - name: Validate patch scripts
         run: |
@@ -137,29 +159,12 @@ jobs:
             'ShareExtension/EXExtensionContextImplementationHook.m' \
             'ShareExtension/StrataJITWorker.swift' \
             'ShareExtension/StrataJITScriptSafety.swift' \
-            'ShareExtension/StikJIT/BundledScript.swift' \
-            'ShareExtension/StikJIT/DDISession.swift' \
-            'ShareExtension/StikJIT/DeveloperDiskImageService.swift' \
-            'ShareExtension/StikJIT/EndpointProbe.swift' \
-            'ShareExtension/StikJIT/IdeviceFFI.swift' \
-            'ShareExtension/StikJIT/JITSession.swift' \
-            'ShareExtension/StikJIT/ProcessInfo+TXM.swift' \
-            'ShareExtension/StikJIT/ScriptRunner.swift' \
-            'ShareExtension/StikJIT/StikJIT.swift' \
-            'ShareExtension/StikJIT/StikJITError.swift' \
-            'ShareExtension/StikJIT/SynchronousDDIDownloader.swift' \
-            'ShareExtension/universal.js' \
-            'ShareExtension/legacy.js' \
             'Vendor/StikJIT/LICENSE' \
             'Vendor/StikJIT/UPSTREAM.txt' \
-            'Vendor/StikJIT/idevice/idevice.h' \
-            'Vendor/StikJIT/idevice/libidevice_ffi.a' \
-            'Vendor/StikJIT/idevice/module.modulemap' \
-            'Vendor/StikJIT/iokit/StikJITIOKit.h' \
-            'Vendor/StikJIT/iokit/module.modulemap' \
+
             'xcconfigs/ShareExtension.xcconfig' \
             'LiveContainer/LCBootstrap.m' | sort)"
-          ACTUAL="$(git -C source status --porcelain --untracked-files=all | sed 's/^...//' | sort)"
+          ACTUAL="$(git -C source status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected source changes; refusing to build:"
             printf '%s\n' "$ACTUAL"
@@ -181,6 +186,18 @@ jobs:
             IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             SWIFT_VERSION=5.0 \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build-xcodebuild.log | xcbeautify
+
+      - name: Embed StikJIT in the helper extension
+        working-directory: source
+        run: |
+          set -euo pipefail
+          APP="$PWD/$ARCHIVE_PATH.xcarchive/Products/Applications/LiveContainer.app"
+          EXT="$APP/PlugIns/ShareExtension.appex"
+          FRAMEWORK="$PWD/Vendor/StikJIT/StikJIT.xcframework/ios-arm64/StikJIT.framework"
+          test -s "$FRAMEWORK/StikJIT"
+          mkdir -p "$EXT/Frameworks"
+          ditto "$FRAMEWORK" "$EXT/Frameworks/StikJIT.framework"
+          test -s "$EXT/Frameworks/StikJIT.framework/StikJIT"
 
       - name: Package unsigned IPA with upstream SideStore integration
         working-directory: source
@@ -209,7 +226,9 @@ jobs:
               "Payload/LiveContainer.app/Frameworks/SideStoreSupport.framework/SideStoreSupport",
               "Payload/LiveContainer.app/PlugIns/LiveProcess.appex/Info.plist",
               "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist",
+              "Payload/LiveContainer.app/PlugIns/ShareExtension.appex/Frameworks/StikJIT.framework/StikJIT",
               "Payload/LiveContainer.app/PlugIns/JITHelper.appex/ShareExtension",
+              "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Frameworks/StikJIT.framework/StikJIT",
           ]
           with zipfile.ZipFile(ipa) as archive:
               bad = archive.testzip()
