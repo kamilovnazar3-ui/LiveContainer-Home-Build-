@@ -503,8 +503,8 @@ replace_once(
 
 replace_once(
     dock,
-    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
-    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.78, 340) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.72, 680) }",
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.78, 340) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.72, 680) }",
     "use native-scale portrait app cards"
 )
 
