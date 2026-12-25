@@ -468,4 +468,62 @@ replace_once(
     "release preview cache on dismiss"
 )
 
+
+# Remove non-native headings and tutorial copy: the switcher should be an immersive
+# card carousel, not a separately titled utility screen.
+replace_once(
+    dock,
+    """            VStack(spacing: 16) {
+                HStack {
+                    Text("Recent Apps")
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(.white)
+                    Spacer()
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 12)
+
+                if dockManager.apps.isEmpty {""",
+    """            VStack(spacing: 0) {
+                if dockManager.apps.isEmpty {""",
+    "remove the artificial Recent Apps header"
+)
+
+replace_once(
+    dock,
+    """
+                Text("Swipe up on a card to close · Tap empty space to cancel")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .padding(.bottom, 14)
+""",
+    "",
+    "remove instructional footer from the switcher"
+)
+
+replace_once(
+    dock,
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.78, 340) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.72, 680) }",
+    "use native-scale portrait app cards"
+)
+
+replace_once(
+    dock,
+    """            HStack(spacing: 10) {
+                if app.appUUID == dockManager.switcherForegroundAppUUID {
+                    Text("ACTIVE")
+                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.white, in: Capsule())
+                }
+                if let icon = app.appInfo?.iconIsDarkIcon(false) {""",
+    """            HStack(spacing: 10) {
+                if let icon = app.appInfo?.iconIsDarkIcon(false) {""",
+    "remove the artificial ACTIVE badge"
+)
+
 print("Switcher polish and appearance patch completed.")
