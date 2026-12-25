@@ -37,6 +37,19 @@ replace_once(
 )
 
 replace_once(
+    """            if self.apps.isEmpty {
+                self.hideDock()
+            } else if self.isVisible {
+""",
+    """            if self.apps.isEmpty {
+                self.hideDock()
+                self.dismissAppSwitcher()
+            } else if self.isVisible {
+""",
+    "dismiss switcher when the last app exits"
+)
+
+replace_once(
     """    @objc public func toggleDockCollapse() {
 """,
     """    @objc public func showAppSwitcher() {
@@ -95,7 +108,9 @@ replace_once(
         }
         // closeWindow is implemented by DecoratedAppSceneViewController. Calling its
         // existing selector preserves the upstream termination and cleanup sequence.
-        _ = controller.perform(NSSelectorFromString("closeWindow"))
+        let selector = NSSelectorFromString("closeWindow")
+        guard controller.responds(to: selector) else { return }
+        _ = controller.perform(selector)
     }
 
     @objc public func toggleDockCollapse() {
