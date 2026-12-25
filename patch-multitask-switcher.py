@@ -387,19 +387,23 @@ dock.write_text(dock.read_text() + r'''
 @available(iOS 16.0, *)
 private struct MultitaskAppSwitcherView: View {
     @EnvironmentObject private var dockManager: MultitaskDockManager
+    @State private var isPresented = false
+
+    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.80, 344) }
+    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.70, 660) }
 
     var body: some View {
         ZStack {
             Button {
                 dockManager.dismissAppSwitcherToAppMenu()
             } label: {
-                Color.black.opacity(0.62)
+                Color.black.opacity(isPresented ? 0.64 : 0)
                     .contentShape(Rectangle())
                     .ignoresSafeArea()
             }
             .buttonStyle(.plain)
 
-            VStack(spacing: 18) {
+            VStack(spacing: 16) {
                 HStack {
                     Text("Recent Apps")
                         .font(.system(size: 26, weight: .bold))
@@ -415,14 +419,25 @@ private struct MultitaskAppSwitcherView: View {
                         .foregroundStyle(.white.opacity(0.8))
                     Spacer()
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 18) {
-                            ForEach(Array(dockManager.apps.reversed())) { app in
-                                MultitaskSwitcherCard(app: app)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 14) {
+                                ForEach(Array(dockManager.apps.reversed())) { app in
+                                    MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
+                                        .id(app.appUUID)
+                                }
+                            }
+                            .padding(.horizontal, max(16, (UIScreen.main.bounds.width - cardWidth) / 2))
+                            .padding(.vertical, 18)
+                        }
+                        .onAppear {
+                            if let firstApp = dockManager.apps.reversed().first {
+                                proxy.scrollTo(firstApp.appUUID, anchor: .center)
+                            }
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                                isPresented = true
                             }
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
                     }
                 }
 
@@ -432,6 +447,8 @@ private struct MultitaskAppSwitcherView: View {
                     .padding(.bottom, 14)
             }
             .padding(.top, 8)
+            .offset(y: isPresented ? 0 : 24)
+            .opacity(isPresented ? 1 : 0)
         }
         .ignoresSafeArea()
     }
@@ -440,6 +457,8 @@ private struct MultitaskAppSwitcherView: View {
 @available(iOS 16.0, *)
 private struct MultitaskSwitcherCard: View {
     let app: DockAppModel
+    let cardWidth: CGFloat
+    let cardHeight: CGFloat
     @EnvironmentObject private var dockManager: MultitaskDockManager
     @State private var verticalOffset: CGFloat = 0
     @State private var isClosing = false
@@ -459,7 +478,7 @@ private struct MultitaskSwitcherCard: View {
                     }
                 }
             }
-            .frame(height: 340)
+            .frame(height: cardHeight - 70)
             .frame(maxWidth: .infinity)
             .clipped()
             .contentShape(Rectangle())
@@ -491,18 +510,18 @@ private struct MultitaskSwitcherCard: View {
             .frame(height: 58)
             .background(.regularMaterial)
         }
-        .frame(width: 258, height: 398)
+        .frame(width: cardWidth, height: cardHeight)
         .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .clipShape(RoundedRectangle(cornerRadius: 30))
         .overlay(
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(.white.opacity(0.18), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 30)
+                .stroke(.white.opacity(0.20), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 9)
         .offset(y: verticalOffset)
         .scaleEffect(isClosing ? 0.82 : 1)
         .opacity(isClosing ? 0 : 1)
-        .contentShape(RoundedRectangle(cornerRadius: 22))
+        .contentShape(RoundedRectangle(cornerRadius: 30))
         .simultaneousGesture(
             DragGesture(minimumDistance: 12)
                 .onChanged { value in
@@ -607,12 +626,9 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
     private(set) var overlayWindow: MultitaskPassThroughWindow?
     private weak var installedScene: UIWindowScene?
     private var control: AssistiveTouchDotView?
-    private var fadeWorkItem: DispatchWorkItem?
     private var isObservingLifecycle = false
 
     private let controlSize: CGFloat = 36
-    private let fadeDelay: TimeInterval = 4
-    private let fadedAlpha: CGFloat = 0.12
     private let positionKey = "LCFloatingAssistiveTouchCenter"
 
     func start() {
@@ -700,7 +716,6 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
             root.view.addSubview(dot)
             self.control = dot
             self.bringToFront()
-            self.scheduleFade()
         }
     }
 
@@ -752,28 +767,16 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
     func show() {
         DispatchQueue.main.async {
             self.installForActiveScene()
-            self.revealAndScheduleFade()
+            self.keepVisible()
         }
     }
 
-    private func revealAndScheduleFade() {
-        fadeWorkItem?.cancel()
-        UIView.animate(withDuration: 0.16) { self.control?.alpha = 1 }
-        scheduleFade()
-    }
-
-    private func scheduleFade() {
-        fadeWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            guard let control = self?.control else { return }
-            UIView.animate(withDuration: 0.55) { control.alpha = self?.fadedAlpha ?? 0.07 }
-        }
-        fadeWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + fadeDelay, execute: item)
+    private func keepVisible() {
+        control?.alpha = 1
     }
 
     @objc private func singleTap() {
-        revealAndScheduleFade()
+        keepVisible()
         let manager = MultitaskDockManager.shared
         guard let foreground = manager.apps.reversed().first(where: { app in
             guard let view = app.view else { return false }
@@ -784,7 +787,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
     }
 
     @objc private func doubleTap() {
-        revealAndScheduleFade()
+        keepVisible()
         MultitaskDockManager.shared.showAppSwitcher()
     }
 
@@ -792,8 +795,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
         guard let window = overlayWindow, let control else { return }
         switch gesture.state {
         case .began:
-            fadeWorkItem?.cancel()
-            UIView.animate(withDuration: 0.12) { control.alpha = 1 }
+            control.alpha = 1
         case .changed:
             let delta = gesture.translation(in: window)
             control.center = clamped(
@@ -805,7 +807,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
             let center = clamped(control.center, in: window.bounds)
             control.center = center
             LCUtils.appGroupUserDefault.set("\(center.x),\(center.y)", forKey: positionKey)
-            scheduleFade()
+            control.alpha = 1
         default:
             break
         }
@@ -820,7 +822,6 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
 
     deinit {
         NotificationCenter.default.removeObserver(self)
-        fadeWorkItem?.cancel()
     }
 }
 
