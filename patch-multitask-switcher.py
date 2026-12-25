@@ -339,6 +339,42 @@ if storage_source.count(old_loop) != 1:
 storage.write_text(storage_source.replace(old_loop, new_loop, 1))
 print("Patched Swift 6-compatible storage enumeration")
 
+# Launch every virtual app as a true fullscreen surface: no title/navigation bar,
+# no close/minimize/maximize controls, no resize handle, and no window border.
+decorated = root / "LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m"
+decorated_source = decorated.read_text()
+
+def replace_objc_once(old: str, new: str, label: str) -> None:
+    global decorated_source
+    count = decorated_source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one matching block, found {count}")
+    decorated_source = decorated_source.replace(old, new, 1)
+    print(f"Patched {label}")
+
+replace_objc_once(
+    '_isMaximized = [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];',
+    '_isMaximized = YES;',
+    "force fullscreen app presentation"
+)
+replace_objc_once(
+    '    self.view.layer.cornerRadius = 10;\n    self.view.layer.masksToBounds = YES;',
+    '    self.view.layer.cornerRadius = 0;\n    self.view.layer.masksToBounds = YES;',
+    "remove rounded app-window frame"
+)
+replace_objc_once(
+    '    BOOL hideWindowBar = MultitaskDockManager.shared.isCollapsed && self.isMaximized;',
+    '    BOOL hideWindowBar = self.isMaximized;',
+    "always hide the app title bar in fullscreen mode"
+)
+replace_objc_once(
+    '    self.view.layer.borderWidth = _isMaximized ? 0.0 : 1.0;',
+    '    self.view.layer.borderWidth = 0.0;',
+    "remove app-window border"
+)
+decorated.write_text(decorated_source)
+
+
 dock.write_text(dock.read_text() + r'''
 
 // MARK: - In-container iOS-style app switcher
@@ -571,7 +607,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
     private var fadeWorkItem: DispatchWorkItem?
     private var isObservingLifecycle = false
 
-    private let controlSize: CGFloat = 28
+    private let controlSize: CGFloat = 36
     private let fadeDelay: TimeInterval = 4
     private let fadedAlpha: CGFloat = 0.07
     private let positionKey = "LCFloatingAssistiveTouchCenter"
@@ -683,7 +719,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
 
     private func savedCenter(in bounds: CGRect) -> CGPoint {
         guard let saved = LCUtils.appGroupUserDefault.string(forKey: positionKey) else {
-            return CGPoint(x: bounds.maxX - 30, y: bounds.midY)
+            return CGPoint(x: bounds.maxX - 42, y: bounds.midY)
         }
         let values = saved.split(separator: ",").compactMap { Double($0) }
         guard values.count == 2 else {
@@ -803,15 +839,11 @@ private final class AssistiveTouchDotView: UIView {
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         let outer = rect.insetBy(dx: 1, dy: 1)
-        context.setFillColor(UIColor.black.withAlphaComponent(0.58).cgColor)
+        context.setFillColor(UIColor.black.withAlphaComponent(0.62).cgColor)
         context.fillEllipse(in: outer)
-        context.setStrokeColor(UIColor.white.withAlphaComponent(0.82).cgColor)
-        context.setLineWidth(1)
-        context.strokeEllipse(in: outer.insetBy(dx: 2, dy: 2))
-        context.setFillColor(UIColor.white.cgColor)
-        context.fillEllipse(in: CGRect(
-            x: outer.midX - 4.2, y: outer.midY - 4.2, width: 8.4, height: 8.4
-        ))
+        context.setStrokeColor(UIColor.white.withAlphaComponent(0.72).cgColor)
+        context.setLineWidth(1.1)
+        context.strokeEllipse(in: outer.insetBy(dx: 1.5, dy: 1.5))
     }
 }
 ''')
