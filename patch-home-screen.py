@@ -237,6 +237,10 @@ private struct LCHomeScreenView: View {
         })
     }
 
+    private var installedAppIDs: [String] {
+        apps.compactMap { uniqueID(for: $0) }
+    }
+
     private var pageCount: Int { max(storedPages.count, 1) }
 
     var body: some View {
@@ -291,6 +295,7 @@ private struct LCHomeScreenView: View {
         }
         .onAppear { synchronizeInstalledApps() }
         .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }
+        .onChange(of: installedAppIDs) { _ in synchronizeInstalledApps() }
         .onChange(of: pageCount) { count in
             selectedPage = min(selectedPage, max(count - 1, 0))
         }
