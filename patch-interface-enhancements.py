@@ -174,7 +174,7 @@ struct LCInterfaceWallpaperBackground: View {
 ''')
 print("Created LiveContainerSwiftUI/Utilities/LCInterfaceWallpaperBackground.swift")
 
-# Ask UIKit for the highest ProMotion range the current screen supports.
+# Keep the interface compatibility modifiers available on the project's iOS 15 minimum.
 (root / "LiveContainerSwiftUI/Utilities/LCDisplayPreferences.swift").write_text(r'''import SwiftUI
 
 struct LCHideScrollContentBackgroundCompatibility: ViewModifier {
@@ -368,7 +368,7 @@ replace_once(
     "apply dark color scheme to the switcher in AMOLED mode"
 )
 
-# Blacken the actual UITabBar/Liquid Glass panel for AMOLED and install the refresh preference bridge.
+# Blacken the actual UITabBar/Liquid Glass panel for AMOLED.
 tabs = root / "LiveContainerSwiftUI/Views/LCTabView.swift"
 replace_once(
     tabs,
@@ -398,7 +398,7 @@ replace_once(
         .onAppear { applyTabBarAppearance() }
         .onChange(of: interfaceTheme) { _ in applyTabBarAppearance() }
         .downloadAlert(helper: downloadHelper)''',
-    "apply AMOLED tab-bar surface and high-refresh-rate preference"
+    "apply AMOLED tab-bar surface"
 )
 replace_once(
     tabs,
