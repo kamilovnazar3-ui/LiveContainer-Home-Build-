@@ -55,7 +55,7 @@ replace_once(
             var previews: [String: UIImage] = [:]
             for app in self.apps {
                 guard let appView = app.view else { continue }
-                let captureView = appView.window ?? appView
+                let captureView = appView
                 guard captureView.bounds.width > 1, captureView.bounds.height > 1 else { continue }
                 let format = UIGraphicsImageRendererFormat()
                 format.scale = UIScreen.main.scale
