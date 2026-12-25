@@ -364,6 +364,14 @@ private struct LCHomeScreenView: View {
             pages.append([])
             page = pages.count - 1
         }
+        if pages[page].count >= maximumIconsPerPage {
+            let overflow = pages[page].removeLast()
+            if page + 1 < pages.count {
+                pages[page + 1].insert(overflow, at: 0)
+            } else {
+                pages.append([overflow])
+            }
+        }
         if let targetID, let targetIndex = pages[page].firstIndex(of: targetID) {
             pages[page].insert(draggedAppID, at: targetIndex)
         } else {
