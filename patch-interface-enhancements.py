@@ -464,4 +464,13 @@ replace_once(
     "apply dark semantic colors to AMOLED"
 )
 
+# The home-screen patch can leave whitespace on inserted blank lines.
+# Normalize this touched file before either CI pipeline runs git diff --check.
+app_list_text = app_list.read_text()
+app_list_clean = "\n".join(line.rstrip() for line in app_list_text.splitlines())
+if app_list_text.endswith("\n"):
+    app_list_clean += "\n"
+if app_list_clean != app_list_text:
+    app_list.write_text(app_list_clean)
+
 print("Interface enhancements patch completed.")
