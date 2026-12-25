@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - grid-app-list
+      - strata-deck-adaptation
     paths:
       - patch-app-grid.py
       - patch-home-screen.py
