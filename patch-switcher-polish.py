@@ -28,6 +28,20 @@ replace_once(
 
 replace_once(
     dock,
+    """            self.switcherPreviousAppUUID = self.apps.first(where: { app in
+                guard let view = app.view else { return false }
+                return !view.isHidden && view.alpha > 0.1
+            })?.appUUID
+
+            // Capture previews before minimizing; minimized remote views may no longer render.
+            var previews: [String: UIView] = [:]
+            for app in self.apps {
+                if let snapshot = app.view?.snapshotView(afterScreenUpdates: false) {
+                    previews[app.appUUID] = snapshot
+                }
+            }
+            self.switcherPreviews = previews
+            self.minimizeAllWindows()""",
     """            // Resolve the foreground guest from actual host-view z-order.
             self.switcherForegroundAppUUID = self.windowHostingView.subviews.reversed().compactMap { topView in
                 self.apps.first(where: { $0.view === topView })
@@ -42,41 +56,24 @@ replace_once(
                let foregroundApp = self.apps.first(where: { $0.appUUID == foregroundUUID }) {
                 self.captureSwitcherPreview(for: foregroundApp)
             }
-            self.minimizeAllWindows()
-""",
-    """            // Determine the frontmost app from actual z-order, not registration order.
-            self.switcherForegroundAppUUID = self.windowHostingView.subviews.reversed().compactMap { topView in
-                self.apps.first(where: { $0.view === topView })
-            }.first(where: { app in
-                guard let view = app.view else { return false }
-                return !view.isHidden && view.alpha > 0.1
-            })?.appUUID
-            self.switcherPreviousAppUUID = self.switcherForegroundAppUUID
+            self.minimizeAllWindows()""",
+    "capture foreground guest from render server before minimizing"
+)
 
-            // Refresh only visible app surfaces. Hidden apps retain their last valid frame.
-            for app in self.apps {
-                guard let appView = app.view, !appView.isHidden, appView.alpha > 0.1 else { continue }
-                self.captureSwitcherPreview(for: app)
+replace_once(
+    dock,
+    """    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
+        DispatchQueue.main.async {
+            self.apps.forEach { app in
+                if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
+                   vc != except {
+                    app.view?.layer.removeAllAnimations()
+                    vc.minimizeWindow()
+                }
             }
-            self.minimizeAllWindows()
-""",
-    "capture real app frames before minimizing scenes"
-)
-
-replace_once(
-    dock,
-    """    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {""",
-    """    @objc public func cacheSwitcherPreviewForAppUUID(_ uuid: String) {
-        guard let app = self.apps.first(where: { $0.appUUID == uuid }) else { return }
-        self.captureSwitcherPreview(for: app)
+        }
     }
-
-    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {""",
-    "expose preview cache for individual app minimization"
-)
-
-replace_once(
-    dock,
+""",
     """    @objc public func cacheSwitcherPreviewForAppUUID(_ uuid: String) {
         guard let app = self.apps.first(where: { $0.appUUID == uuid }) else { return }
         self.captureSwitcherPreview(for: app)
@@ -120,55 +117,7 @@ replace_once(
         }
     }
 """,
-    """    private func captureSwitcherPreview(for app: DockAppModel) {
-        guard let appView = app.view,
-              let hostWindow = self.windowHostingView.window else { return }
-
-        // App scenes are hosted as remote surfaces. Rendering an inner child view
-        // directly can produce a black bitmap; capture the composed host window instead.
-        hostWindow.layoutIfNeeded()
-        self.windowHostingView.layoutIfNeeded()
-        appView.layoutIfNeeded()
-
-        let hostView = hostWindow
-        let cropRect = appView.convert(appView.bounds, to: hostView).intersection(hostView.bounds)
-        guard cropRect.width > 1, cropRect.height > 1 else { return }
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(bounds: hostView.bounds, format: format)
-        let composedImage = renderer.image { context in
-            if !hostView.drawHierarchy(in: hostView.bounds, afterScreenUpdates: true) {
-                hostView.layer.render(in: context.cgContext)
-            }
-        }
-
-        guard let cgImage = composedImage.cgImage else { return }
-        let scale = composedImage.scale
-        let pixelRect = CGRect(
-            x: cropRect.minX * scale,
-            y: cropRect.minY * scale,
-            width: cropRect.width * scale,
-            height: cropRect.height * scale
-        ).integral
-        guard let cropped = cgImage.cropping(to: pixelRect) else { return }
-        self.switcherPreviews[app.appUUID] = UIImage(cgImage: cropped, scale: scale, orientation: .up)
-    }
-
-    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
-        DispatchQueue.main.async {
-            self.apps.forEach { app in
-                if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
-                   vc != except {
-                    app.view?.layer.removeAllAnimations()
-                    vc.minimizeWindow()
-                }
-            }
-        }
-    }
-""",
-    "cache app frame before minimization"
+    "cache frontmost app snapshot before minimizing"
 )
 
 replace_once(
