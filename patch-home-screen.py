@@ -373,4 +373,143 @@ private struct LCHomeScreenView: View {
 }
 """)
 
+
+# Reuse custom icons in both the Home Screen and the app-list tiles.
+banner = root / "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift"
+replace_once(
+    banner,
+    """import Foundation
+import UIKit""",
+    """import Foundation
+import UIKit
+
+enum LCCustomAppIconStore {
+    private static func key(for appInfo: LCAppInfo) -> String {
+        let scope = appInfo.isShared ? "shared" : "local"
+        let bundle = appInfo.bundleIdentifier() ?? "unknown"
+        let path = appInfo.relativeBundlePath ?? "unknown"
+        return "LCCustomAppIcon.\\(scope).\\(bundle).\\(path)"
+    }
+
+    static func image(for appInfo: LCAppInfo) -> UIImage? {
+        guard let data = LCUtils.appGroupUserDefault.data(forKey: key(for: appInfo)) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+
+    static func save(_ data: Data, for appInfo: LCAppInfo) {
+        LCUtils.appGroupUserDefault.set(data, forKey: key(for: appInfo))
+    }
+
+    static func remove(for appInfo: LCAppInfo) {
+        LCUtils.appGroupUserDefault.removeObject(forKey: key(for: appInfo))
+    }
+}""",
+    "persistent per-app custom icon storage"
+)
+replace_once(
+    banner,
+    "let icon = appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage()",
+    "let icon = LCCustomAppIconStore.image(for: appInfo) ?? appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage()",
+    "display custom icons in the app list"
+)
+
+controller = root / "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerViewController.swift"
+replace_once(
+    controller,
+    "import UIKit",
+    "import UIKit\nimport PhotosUI",
+    "Photos picker support for custom app icons"
+)
+replace_once(
+    controller,
+    "final class LCAppBannerViewController: UIViewController, UIContextMenuInteractionDelegate, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {",
+    "final class LCAppBannerViewController: UIViewController, UIContextMenuInteractionDelegate, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate, PHPickerViewControllerDelegate {",
+    "custom icon picker delegate"
+)
+replace_once(
+    controller,
+    """        var sectionChildren: [UIMenuElement] = []
+        if !model.uiIsShared, model.uiSelectedContainer != nil {""",
+    """        var sectionChildren: [UIMenuElement] = []
+        sectionChildren.append(UIAction(
+            title: "Change App Icon",
+            image: UIImage(systemName: "photo")
+        ) { [weak self] _ in
+            self?.presentIconPicker()
+        })
+        if LCCustomAppIconStore.image(for: appInfo) != nil {
+            sectionChildren.append(UIAction(
+                title: "Reset App Icon",
+                image: UIImage(systemName: "arrow.counterclockwise")
+            ) { [weak self] _ in
+                LCCustomAppIconStore.remove(for: appInfo)
+                self?.refreshView()
+                NotificationCenter.default.post(name: Notification.Name("LCCustomAppIconDidChange"), object: nil)
+            })
+        }
+        if !model.uiIsShared, model.uiSelectedContainer != nil {""",
+    "add change and reset icon actions to the long-press menu"
+)
+replace_once(
+    controller,
+    """    private func openSettings() {
+        delegate.openNavigationView(view: AnyView(LCAppSettingsView(model: configuration.model)))
+    }""",
+    """    private func presentIconPicker() {
+        var pickerConfiguration = PHPickerConfiguration()
+        pickerConfiguration.filter = .images
+        pickerConfiguration.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: pickerConfiguration)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider,
+              provider.canLoadObject(ofClass: UIImage.self) else { return }
+        let appInfo = configuration.model.appInfo
+        provider.loadObject(ofClass: UIImage.self) { [weak self] object, error in
+            guard let image = object as? UIImage, let data = image.pngData() else { return }
+            DispatchQueue.main.async {
+                LCCustomAppIconStore.save(data, for: appInfo)
+                self?.refreshView()
+                NotificationCenter.default.post(name: Notification.Name("LCCustomAppIconDidChange"), object: nil)
+            }
+        }
+    }
+
+    private func openSettings() {
+        delegate.openNavigationView(view: AnyView(LCAppSettingsView(model: configuration.model)))
+    }""",
+    "present photo picker and persist selected app icon"
+)
+
+replace_once(
+    tabs,
+    """    @State private var launchError = """"",
+    """    @State private var launchError = ""
+    @State private var iconRefresh = 0""",
+    "refresh Home Screen when custom icons change"
+)
+replace_once(
+    tabs,
+    """        .onAppear { synchronizeInstalledApps() }
+        .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }""",
+    """        .onAppear { synchronizeInstalledApps() }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("LCCustomAppIconDidChange"))) { _ in
+            iconRefresh += 1
+        }
+        .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }""",
+    "observe custom app icon changes on the Home Screen"
+)
+replace_once(
+    tabs,
+    "Image(uiImage: app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())",
+    "Image(uiImage: LCCustomAppIconStore.image(for: app.appInfo) ?? app.appInfo.iconIsDarkIcon(darkModeIcon) ?? UIImage())",
+    "display custom icons on Home Screen pages"
+)
+
 print("Home Screen pages, icon-only tabs, and bottom install action patched.")
