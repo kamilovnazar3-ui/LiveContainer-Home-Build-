@@ -189,6 +189,9 @@ replace_once(
                 let resolvedInfo = appInfo ?? existing.appInfo
                 let resolvedView = view ?? existing.view
                 let resolvedName = resolvedInfo?.displayName() ?? existing.appName
+                if let resolvedView {
+                    EdgeMultitaskHandleController.shared.installThreeFingerGesture(on: resolvedView)
+                }
                 self.apps[index] = DockAppModel(
                     appName: resolvedName,
                     appUUID: appUUID,
@@ -203,6 +206,9 @@ replace_once(
 
             let appName = appInfo?.displayName() ?? "Unknown App"
             let appModel = DockAppModel(appName: appName, appUUID: appUUID, appInfo: appInfo, view: view)
+            if let view {
+                EdgeMultitaskHandleController.shared.installThreeFingerGesture(on: view)
+            }
             self.apps.append(appModel)
 
             if self.apps.count == 1 {
