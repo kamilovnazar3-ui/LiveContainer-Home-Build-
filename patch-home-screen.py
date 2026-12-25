@@ -348,27 +348,4 @@ replace_once(
     "present photo picker and persist selected app icon"
 )
 
-replace_once(
-    tabs,
-    '    @State private var launchError = ""',
-    """    @State private var launchError = ""
-    @State private var iconRefresh = 0""",
-    "refresh Home Screen when custom icons change"
-)
-replace_once(
-    tabs,
-    """        .onAppear { synchronizeInstalledApps() }
-        .onChange(of: installedAppIDs) { _ in synchronizeInstalledApps() }""",
-    """        .navigationBarHidden(true)
-        .statusBarHidden(true)
-        .onAppear {
-            synchronizeInstalledApps()
-            iconRefresh += 1
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("LCCustomAppIconDidChange"))) { _ in
-            iconRefresh += 1
-        }
-        .onChange(of: installedAppIDs) { _ in synchronizeInstalledApps() }""",
-    "observe custom app icon changes on the Home Screen"
-)
 print("Home Screen pages, icon-only tabs, and bottom install action patched.")
