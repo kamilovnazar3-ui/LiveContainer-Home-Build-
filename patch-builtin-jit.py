@@ -57,9 +57,11 @@ for relative in (
     "ShareExtension/EXExtensionContextImplementationHook.m",
     "LiveProcess/StrataJITGuestGate.h",
     "LiveProcess/StrataJITGuestGate.m",
-    "MultitaskSupport/StrataGuestAcknowledgement.h",
 ):
     copy_file(strata / relative, root / relative)
+
+    copy_file(strata / "MultitaskSupport/StrataGuestAcknowledgement.h",
+              root / "LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h")
 
 # The copied setup view should only expose the requested JIT and diagnostics sections.
 setup_view = root / "LiveContainerSwiftUI/Views/LiveBoardJITSetup.swift"
