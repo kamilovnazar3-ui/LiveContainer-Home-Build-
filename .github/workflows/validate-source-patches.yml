@@ -9,6 +9,7 @@ on:
       - patch-home-screen.py
       - patch-multitask-switcher.py
       - patch-switcher-polish.py
+      - patch-strata-deck.py
       - patch-memory-donor.py
       - .github/workflows/validate-source-patches.yml
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
             patch-home-screen.py \
             patch-multitask-switcher.py \
             patch-switcher-polish.py \
+            patch-strata-deck.py \
             patch-memory-donor.py
 
       - name: Fetch the exact upstream source revision
@@ -54,6 +56,7 @@ jobs:
           python3 patch-home-screen.py source
           python3 patch-multitask-switcher.py source
           python3 patch-switcher-polish.py source
+          python3 patch-strata-deck.py source
           python3 patch-memory-donor.py source
           git -C source diff --check
 
