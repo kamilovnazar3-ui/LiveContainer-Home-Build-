@@ -72,6 +72,13 @@ replace_once(
 
 replace_once(
     app_list,
+    '.navigationTitle("lc.appList.myApps".loc)',
+    '.navigationTitle("")',
+    'remove the My Apps navigation title'
+)
+
+replace_once(
+    app_list,
     r'''                            LazyVStack {
                                 HStack {
                                     Text("lc.appList.hiddenApps".loc)
