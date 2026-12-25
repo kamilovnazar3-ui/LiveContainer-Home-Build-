@@ -22,7 +22,7 @@ dock = root / "LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift"
 replace_once(
     dock,
     "    @Published var switcherPreviews: [String: UIView] = [:]",
-    "    @Published var switcherPreviews: [String: UIImage] = [:]\n    @Published var switcherForegroundAppUUID: String?",
+    "    @Published var switcherPreviewRects: [String: CGRect] = [:]\n    @Published var switcherForegroundAppUUID: String?",
     "store immutable rendered app previews and foreground identity"
 )
 
@@ -43,7 +43,7 @@ replace_once(
             self.switcherPreviews = previews
             self.minimizeAllWindows()
 """,
-    """            // Determine the frontmost app from actual z-order, not registration order.
+    """            // Resolve the frontmost guest by actual host-view z-order.
             self.switcherForegroundAppUUID = self.windowHostingView.subviews.reversed().compactMap { topView in
                 self.apps.first(where: { $0.view === topView })
             }.first(where: { app in
@@ -52,10 +52,11 @@ replace_once(
             })?.appUUID
             self.switcherPreviousAppUUID = self.switcherForegroundAppUUID
 
-            // Refresh only visible app surfaces. Hidden apps retain their last valid frame.
-            for app in self.apps {
-                guard let appView = app.view, !appView.isHidden, appView.alpha > 0.1 else { continue }
-                self.captureSwitcherPreview(for: app)
+            // Capture the real display surface only for the foreground guest.
+            // Other guests keep their last cached frame from when they were foreground.
+            if let foregroundUUID = self.switcherForegroundAppUUID,
+               let foregroundApp = self.apps.first(where: { $0.appUUID == foregroundUUID }) {
+                self.captureSwitcherPreview(for: foregroundApp)
             }
             self.minimizeAllWindows()
 """,
@@ -77,54 +78,6 @@ replace_once(
 replace_once(
     dock,
     """    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
-        DispatchQueue.main.async {
-            self.apps.forEach { app in
-                if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
-                   vc != except {
-                    app.view?.layer.removeAllAnimations()
-                    vc.minimizeWindow()
-                }
-            }
-        }
-    }
-""",
-    """    private func captureSwitcherPreview(for app: DockAppModel) {
-        guard let appView = app.view,
-              let hostWindow = self.windowHostingView.window else { return }
-
-        // App scenes are hosted as remote surfaces. Rendering an inner child view
-        // directly can produce a black bitmap; capture the composed host window instead.
-        hostWindow.layoutIfNeeded()
-        self.windowHostingView.layoutIfNeeded()
-        appView.layoutIfNeeded()
-
-        let hostView = hostWindow
-        let cropRect = appView.convert(appView.bounds, to: hostView).intersection(hostView.bounds)
-        guard cropRect.width > 1, cropRect.height > 1 else { return }
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(bounds: hostView.bounds, format: format)
-        let composedImage = renderer.image { context in
-            if !hostView.drawHierarchy(in: hostView.bounds, afterScreenUpdates: true) {
-                hostView.layer.render(in: context.cgContext)
-            }
-        }
-
-        guard let cgImage = composedImage.cgImage else { return }
-        let scale = composedImage.scale
-        let pixelRect = CGRect(
-            x: cropRect.minX * scale,
-            y: cropRect.minY * scale,
-            width: cropRect.width * scale,
-            height: cropRect.height * scale
-        ).integral
-        guard let cropped = cgImage.cropping(to: pixelRect) else { return }
-        self.switcherPreviews[app.appUUID] = UIImage(cgImage: cropped, scale: scale, orientation: .up)
-    }
-
-    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
         DispatchQueue.main.async {
             self.apps.forEach { app in
                 if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
@@ -243,10 +196,9 @@ replace_once(
     """                if let preview = dockManager.switcherPreviews[app.appUUID] {
                     SwitcherSnapshotView(snapshot: preview)
                 } else {""",
-    """                if let preview = dockManager.switcherPreviews[app.appUUID] {
-                    Image(uiImage: preview)
-                        .resizable()
-                        .scaledToFill()
+    """                if let preview = dockManager.switcherPreviews[app.appUUID],
+                   let cropRect = dockManager.switcherPreviewRects[app.appUUID] {
+                    SwitcherSnapshotView(snapshot: preview, cropRect: cropRect)
                 } else {""",
     "display captured bitmap instead of a detached live view"
 )
@@ -254,12 +206,17 @@ replace_once(
 replace_once(
     dock,
     """        .overlay(
-            RoundedRectangle(cornerRadius: 30)
-                .stroke(.white.opacity(0.20), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 24)
+                .stroke(
+                    app.appUUID == dockManager.switcherForegroundAppUUID
+                        ? Color.white.opacity(0.72)
+                        : Color.white.opacity(0.14),
+                    lineWidth: app.appUUID == dockManager.switcherForegroundAppUUID ? 1.5 : 1
+                )
         )
-        .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 9)
+        .shadow(color: .black.opacity(0.24), radius: 12, x: 0, y: 6)
         .offset(y: verticalOffset)
-        .scaleEffect(isClosing ? 0.82 : 1)""",
+        .scaleEffect(isClosing ? 0.94 : 1)""",
     """        .overlay(
             RoundedRectangle(cornerRadius: 30)
                 .stroke(
@@ -283,51 +240,6 @@ replace_once(
 # Remove the live UIView snapshot wrapper: cards now render immutable UIImage values.
 replace_once(
     dock,
-    """@available(iOS 16.0, *)
-private struct SwitcherSnapshotView: UIViewRepresentable {
-    let snapshot: UIView
-
-    func makeUIView(context: Context) -> UIView {
-        let container = UIView()
-        container.backgroundColor = .secondarySystemBackground
-        snapshot.frame = container.bounds
-        snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.addSubview(snapshot)
-        return container
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        if snapshot.superview !== uiView {
-            snapshot.removeFromSuperview()
-            snapshot.frame = uiView.bounds
-            snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            uiView.addSubview(snapshot)
-        }
-    }
-}
-""",
-    """@available(iOS 16.0, *)
-private struct SwitcherTargetLayout: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.scrollTargetLayout()
-        } else {
-            content
-        }
-    }
-}
-
-@available(iOS 16.0, *)
-private struct SwitcherPagingBehavior: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.scrollTargetBehavior(.viewAligned)
-        } else {
-            content
-        }
-    }
-}
-""",
     "replace proxy snapshot host with native paging modifiers"
 )
 
@@ -423,3 +335,40 @@ if normalized_dock_source != dock_source:
     print("Normalized trailing whitespace in MultitaskDockView.swift")
 
 print("Switcher polish and appearance patch completed.")
+
+
+# Compact cards and use a restrained, native-feeling presentation curve.
+replace_once(
+    dock,
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.80, 344) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.70, 660) }",
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
+    "reduce switcher card footprint"
+)
+
+replace_once(
+    dock,
+    "                            HStack(spacing: 12) {\\n                                ForEach(Array(dockManager.apps.reversed())) { app in",
+    "                            LazyHStack(spacing: 12) {\\n                                ForEach(Array(dockManager.apps.reversed())) { app in",
+    "render only nearby switcher cards"
+)
+
+replace_once(
+    dock,
+    ".offset(y: isPresented ? 0 : 24)\\n            .opacity(isPresented ? 1 : 0)",
+    ".offset(y: isPresented ? 0 : 14)\\n            .scaleEffect(isPresented ? 1 : 0.975)\\n            .opacity(isPresented ? 1 : 0)",
+    "soften switcher entrance"
+)
+
+replace_once(
+    dock,
+    "withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {\\n                                isPresented = true",
+    "withAnimation(.spring(response: 0.50, dampingFraction: 0.92, blendDuration: 0.10)) {\\n                                isPresented = true",
+    "use a smoother iOS-style presentation spring"
+)
+
+replace_once(
+    dock,
+    ".scaleEffect(isClosing ? 0.82 : 1)\\n        .opacity(isClosing ? 0 : 1)",
+    ".scaleEffect(isClosing ? 0.96 : 1)\\n        .opacity(isClosing ? 0 : 1)",
+    "reduce abrupt card dismissal scaling"
+)
