@@ -175,6 +175,25 @@ replace_once(
 
 replace_once(
     dock,
+    """                            HStack(spacing: 14) {
+                                ForEach(Array(dockManager.apps.reversed())) { app in
+                                    MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
+                                        .id(app.appUUID)
+                                }
+                            }
+                            .padding(.horizontal, max(16, (UIScreen.main.bounds.width - cardWidth) / 2))
+                            .padding(.vertical, 18)
+                        }
+                        .onAppear {
+                            if let foregroundUUID = dockManager.switcherForegroundAppUUID {
+                                proxy.scrollTo(foregroundUUID, anchor: .center)
+                            } else if let firstApp = dockManager.apps.reversed().first {
+                                proxy.scrollTo(firstApp.appUUID, anchor: .center)
+                            }
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                                isPresented = true
+                            }
+                        }""",
     """                            LazyHStack(spacing: 10) {
                                 ForEach(Array(dockManager.apps.reversed())) { app in
                                     MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
@@ -197,43 +216,19 @@ replace_once(
                                 isPresented = true
                             }
                         }""",
-    """                            HStack(spacing: 12) {
-                                ForEach(Array(dockManager.apps.reversed())) { app in
-                                    MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
-                                        .id(app.appUUID)
-                                }
-                            }
-                            .modifier(SwitcherTargetLayout())
-                            .padding(.horizontal, max(16, (UIScreen.main.bounds.width - cardWidth) / 2))
-                            .padding(.vertical, 22)
-                        }
-                        .modifier(SwitcherPagingBehavior())
-                        .scrollIndicators(.hidden)
-                        .onAppear {
-                            if let foregroundUUID = dockManager.switcherForegroundAppUUID {
-                                proxy.scrollTo(foregroundUUID, anchor: .center)
-                            } else if let firstApp = dockManager.apps.reversed().first {
-                                proxy.scrollTo(firstApp.appUUID, anchor: .center)
-                            }
-                            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
-                                isPresented = true
-                            }
-                        }""",
     "native aligned horizontal paging and cleaner spacing"
 )
 
 replace_once(
     dock,
+    """                if let preview = dockManager.switcherPreviews[app.appUUID] {
+                    SwitcherSnapshotView(snapshot: preview)
+                } else {""",
     """                if let preview = dockManager.switcherPreviews[app.appUUID],
                    let cropRect = dockManager.switcherPreviewRects[app.appUUID] {
                     SwitcherSnapshotView(snapshot: preview, cropRect: cropRect)
                 } else {""",
-    """                if let preview = dockManager.switcherPreviews[app.appUUID] {
-                    Image(uiImage: preview)
-                        .resizable()
-                        .scaledToFill()
-                } else {""",
-    "display captured bitmap instead of a detached live view"
+    "display cropped render-server preview"
 )
 
 replace_once(
@@ -268,6 +263,29 @@ replace_once(
 # Remove the live UIView snapshot wrapper: cards now render immutable UIImage values.
 replace_once(
     dock,
+    """@available(iOS 16.0, *)
+private struct SwitcherSnapshotView: UIViewRepresentable {
+    let snapshot: UIView
+
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.backgroundColor = .secondarySystemBackground
+        snapshot.frame = container.bounds
+        snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(snapshot)
+        return container
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        if snapshot.superview !== uiView {
+            snapshot.removeFromSuperview()
+            snapshot.frame = uiView.bounds
+            snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            uiView.addSubview(snapshot)
+        }
+    }
+}
+""",
     """@available(iOS 16.0, *)
 private struct SwitcherSnapshotView: UIViewRepresentable {
     let snapshot: UIView
