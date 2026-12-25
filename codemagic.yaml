@@ -28,7 +28,7 @@ workflows:
           git -C "$STRATA_DIR" checkout --detach 3221d76e332ceb1330882b4d55fdb6a1bf565cb0
 
           git clone --no-checkout https://github.com/StikDebug/StikJIT.git "$STIKJIT_DIR"
-          git -C "$STIKJIT_DIR" checkout --detach 32287268fa5824f9edce4cb359f5833ce0cf7b00
+          git -C "$STIKJIT_DIR" checkout --detach a9ccad90c7a8cb547f77ff338890e6633a65ac43
 
       - name: Install build and SideStore packaging tools
         script: |
