@@ -18,6 +18,11 @@ workflows:
           git -C "$SOURCE_DIR" checkout --detach 8db91242de6e8aba139bbb97dcd897dc7ea6294b
           git -C "$SOURCE_DIR" submodule update --init --recursive
 
+      - name: Validate patch scripts before touching source
+        script: |
+          set -euo pipefail
+          python3 -m py_compile "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/patch-switcher-polish.py" "$CM_BUILD_DIR/patch-memory-donor.py"
+
       - name: Apply the app-list grid patch
         script: |
           set -euo pipefail
