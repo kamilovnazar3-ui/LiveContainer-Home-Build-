@@ -57,6 +57,7 @@ for relative in (
     "ShareExtension/EXExtensionContextImplementationHook.m",
     "LiveProcess/StrataJITGuestGate.h",
     "LiveProcess/StrataJITGuestGate.m",
+    "MultitaskSupport/StrataGuestAcknowledgement.h",
 ):
     copy_file(strata / relative, root / relative)
 
@@ -232,7 +233,7 @@ scene_m = root / "LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.m
 replace_once(
     scene_m,
     '#import "UIKitPrivate+MultitaskSupport.h"\n',
-    '#import "UIKitPrivate+MultitaskSupport.h"\n#import <signal.h>\n\n'
+    '#import "UIKitPrivate+MultitaskSupport.h"\n#import "StrataGuestAcknowledgement.h"\n#import <signal.h>\n\n'
     '@interface NSExtension (LCJITPrivate)\n'
     '- (void)_kill:(int)signal;\n'
     '@end\n',
