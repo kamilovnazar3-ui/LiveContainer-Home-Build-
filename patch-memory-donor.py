@@ -23,7 +23,7 @@ live_plugin = root / "LiveProcess/LivePlugIn.m"
 replace_once(
     live_plugin,
     '#import <mach-o/dyld.h>\n',
-    '#import <mach-o/dyld.h>\n#import <mach/mach.h>\n#import <mach/memory_object_types.h>\n#import <mach/vm_map.h>\n#import <mach/vm_statistics.h>\n#import <mach/task_info.h>\n#import <os/proc.h>\n',
+    '#import <mach-o/dyld.h>\n#import <mach/mach.h>\n#import <mach/memory_object_types.h>\n#import <mach/vm_map.h>\n#import <mach/vm_statistics.h>\n#import <mach/task_info.h>\n#import <os/proc.h>\n#include <stdint.h>\n#include <unistd.h>\n',
     "Mach memory donor APIs"
 )
 replace_once(
