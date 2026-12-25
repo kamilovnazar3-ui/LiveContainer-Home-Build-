@@ -22,7 +22,7 @@ dock = root / "LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift"
 replace_once(
     dock,
     "    @Published var switcherPreviews: [String: UIView] = [:]",
-    "    @Published var switcherPreviewRects: [String: CGRect] = [:]\n    @Published var switcherForegroundAppUUID: String?",
+    "    @Published var switcherPreviews: [String: UIView] = [:]\n    @Published var switcherPreviewRects: [String: CGRect] = [:]\n    @Published var switcherForegroundAppUUID: String?",
     "store immutable rendered app previews and foreground identity"
 )
 
@@ -89,8 +89,11 @@ replace_once(
               let appWindow = appView.window else { return }
 
         let frontmostUUID = self.windowHostingView.subviews.reversed().compactMap { topView in
-            self.apps.first(where: { $0.view === topView })?.appUUID
-        }.first
+            self.apps.first(where: { $0.view === topView })
+        }.first(where: { candidate in
+            guard let view = candidate.view else { return false }
+            return !view.isHidden && view.alpha > 0.1
+        })?.appUUID
         guard frontmostUUID == app.appUUID else { return }
 
         // Guest scenes run out-of-process. A render-server screen snapshot preserves
