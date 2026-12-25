@@ -409,43 +409,41 @@ private struct LCHomeScreenView: View {
 
     private func moveDraggedApp(to destinationPage: Int, before targetID: String?) -> Bool {
         guard let draggedAppID else { return false }
-        let pages = storedPages
+        var pages = storedPages
         guard pages.indices.contains(destinationPage) else { return false }
 
-        var orderedIDs = pages.flatMap { $0 }
-        guard let sourceIndex = orderedIDs.firstIndex(of: draggedAppID) else {
-            self.draggedAppID = nil
-            return false
-        }
-
-        if let targetID, targetID == draggedAppID {
+        if targetID == draggedAppID {
             self.draggedAppID = nil
             return true
         }
 
-        let insertionIndex: Int
-        if let targetID, let targetIndex = orderedIDs.firstIndex(of: targetID) {
-            insertionIndex = targetIndex
+        for index in pages.indices {
+            pages[index].removeAll { $0 == draggedAppID }
+        }
+
+        let targetIndex: Int
+        if let targetID, let index = pages[destinationPage].firstIndex(of: targetID) {
+            targetIndex = index
         } else {
-            insertionIndex = min((destinationPage + 1) * maximumIconsPerPage, orderedIDs.count)
+            // On a full page, insert before the final icon so that icon can flow
+            // to the next page instead of pushing the dragged icon off this page.
+            targetIndex = min(pages[destinationPage].count, maximumIconsPerPage - 1)
         }
 
-        orderedIDs.remove(at: sourceIndex)
-        let adjustedIndex = max(0, min(
-            insertionIndex - (sourceIndex < insertionIndex ? 1 : 0),
-            orderedIDs.count
-        ))
-        orderedIDs.insert(draggedAppID, at: adjustedIndex)
+        pages[destinationPage].insert(draggedAppID, at: targetIndex)
 
-        let minimumPageCount = max(pages.count, destinationPage + 1)
-        var rebuilt: [[String]] = stride(from: 0, to: orderedIDs.count, by: maximumIconsPerPage).map {
-            Array(orderedIDs[$0..<min($0 + maximumIconsPerPage, orderedIDs.count)])
+        var pageIndex = destinationPage
+        while pages[pageIndex].count > maximumIconsPerPage {
+            let overflow = pages[pageIndex].removeLast()
+            if pageIndex + 1 >= pages.count {
+                pages.append([])
+            }
+            pages[pageIndex + 1].insert(overflow, at: 0)
+            pageIndex += 1
         }
-        if rebuilt.isEmpty { rebuilt = [[]] }
-        while rebuilt.count < minimumPageCount { rebuilt.append([]) }
 
-        save(rebuilt)
-        selectedPage = min(destinationPage, rebuilt.count - 1)
+        save(pages)
+        selectedPage = destinationPage
         self.draggedAppID = nil
         return true
     }
