@@ -241,20 +241,15 @@ replace_once(
         .offset(y: verticalOffset)
         .scaleEffect(isClosing ? 0.82 : 1)""",
     """        .overlay(
-            RoundedRectangle(cornerRadius: 30)
+            RoundedRectangle(cornerRadius: 24)
                 .stroke(
                     app.appUUID == dockManager.switcherForegroundAppUUID
-                        ? Color.white.opacity(0.78)
-                        : Color.white.opacity(0.16),
-                    lineWidth: app.appUUID == dockManager.switcherForegroundAppUUID ? 2 : 1
+                        ? Color.white.opacity(0.72)
+                        : Color.white.opacity(0.14),
+                    lineWidth: app.appUUID == dockManager.switcherForegroundAppUUID ? 1.5 : 1
                 )
         )
-        .shadow(
-            color: .black.opacity(app.appUUID == dockManager.switcherForegroundAppUUID ? 0.48 : 0.22),
-            radius: app.appUUID == dockManager.switcherForegroundAppUUID ? 28 : 12,
-            x: 0,
-            y: app.appUUID == dockManager.switcherForegroundAppUUID ? 16 : 7
-        )
+        .shadow(color: .black.opacity(0.24), radius: 12, x: 0, y: 6)
         .offset(y: verticalOffset)
         .scaleEffect(isClosing ? 0.82 : 1)""",
     "visually elevate the foreground app card"
