@@ -37,8 +37,8 @@ if not (framework / "StikJIT").is_file():
 vendor = root / "Vendor" / "StikJIT"
 copy_file(stikjit / "LICENSE", vendor / "LICENSE")
 (vendor / "UPSTREAM.txt").write_text(
-    "https://github.com/StikDebug/StikJIT\\n"
-    "32287268fa5824f9edce4cb359f5833ce0cf7b00\\n"
+    "https://github.com/StikDebug/StikJIT\n"
+    "32287268fa5824f9edce4cb359f5833ce0cf7b00\n"
 )
 
 # Copy the Strata app-side coordinator, pairing validation and handoff protocol.
