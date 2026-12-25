@@ -1,0 +1,165 @@
+name: Build LiveContainer with Strata-style switcher
+
+on:
+  push:
+    branches:
+      - strata-deck-adaptation
+    paths:
+      - patch-strata-deck.py
+      - patch-multitask-switcher.py
+      - patch-switcher-polish.py
+      - .github/workflows/build-strata-switcher-ipa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strata-switcher-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify Strata deck IPA
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      SCHEME: LiveContainer
+      ARCHIVE_PATH: archive
+      UPSTREAM_REF: 8db91242de6e8aba139bbb97dcd897dc7ea6294b
+
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned upstream LiveContainer source
+        uses: actions/checkout@v4
+        with:
+          repository: LiveContainer/LiveContainer
+          ref: 8db91242de6e8aba139bbb97dcd897dc7ea6294b
+          path: source
+          submodules: recursive
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6.0'
+
+      - name: Install build and SideStore packaging tools
+        run: |
+          set -euo pipefail
+          brew install xcbeautify ldid wget
+          curl -L --fail --retry 3 \
+            -o dylibify \
+            https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
+          chmod +x dylibify
+          sudo mv dylibify /usr/local/bin/dylibify
+
+      - name: Validate patch scripts
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            patch-app-grid.py \
+            patch-home-screen.py \
+            patch-multitask-switcher.py \
+            patch-switcher-polish.py \
+            patch-strata-deck.py \
+            patch-memory-donor.py
+
+      - name: Apply source patches in production order
+        run: |
+          set -euo pipefail
+          python3 patch-app-grid.py source
+          python3 patch-home-screen.py source
+          python3 patch-multitask-switcher.py source
+          python3 patch-switcher-polish.py source
+          python3 patch-strata-deck.py source
+          python3 patch-memory-donor.py source
+          git -C source diff --check
+          git -C source diff --stat
+
+          EXPECTED="$(printf '%s\n' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerViewController.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppSkeletonBanner.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift' \
+            'LiveContainerSwiftUI/Views/LCTabView.swift' \
+            'LiveContainerSwiftUI/Utilities/Shared.swift' \
+            'LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift' \
+            'LiveContainerSwiftUI/App/LiveContainerSwiftUIApp.swift' \
+            'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift' \
+            'LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m' \
+            'LiveContainerSwiftUI/Models/LCStorageManagementModel.swift' \
+            'LiveProcess/LivePlugIn.m' \
+            'LiveContainer/LivePlugInSupport/LivePlugInServer.h' \
+            'LiveContainer/LivePlugInSupport/LivePlugInServer.m' \
+            'LiveContainer/LCBootstrap.m' | sort)"
+          ACTUAL="$(git -C source status --porcelain | sed 's/^...//' | sort)"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Unexpected source changes; refusing to build:"
+            printf '%s\n' "$ACTUAL"
+            exit 1
+          fi
+          echo "PASS: patch set modifies only the reviewed source files."
+
+      - name: Archive LiveContainer for iOS
+        working-directory: source
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project LiveContainer.xcodeproj \
+            -scheme "$SCHEME" \
+            -archivePath "$ARCHIVE_PATH.xcarchive" \
+            -sdk iphoneos \
+            -arch arm64 \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            SWIFT_VERSION=5.0 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build-xcodebuild.log | xcbeautify
+
+      - name: Package unsigned IPA with upstream SideStore integration
+        working-directory: source
+        run: |
+          set -euo pipefail
+          export scheme="$SCHEME"
+          export archive_path="$ARCHIVE_PATH"
+          sh .github/build_github.sh
+          test -s "LiveContainer+SideStore.ipa"
+          unzip -t "LiveContainer+SideStore.ipa" | tail -n 2
+          shasum -a 256 "LiveContainer+SideStore.ipa"
+
+      - name: Verify IPA payload
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          ipa = "LiveContainer+SideStore.ipa"
+          required = [
+              "Payload/LiveContainer.app/LiveContainer",
+              "Payload/LiveContainer.app/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI",
+              "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore",
+              "Payload/LiveContainer.app/Frameworks/SideStoreSupport.framework/SideStoreSupport",
+              "Payload/LiveContainer.app/PlugIns/LiveProcess.appex/Info.plist",
+          ]
+          with zipfile.ZipFile(ipa) as archive:
+              bad = archive.testzip()
+              if bad:
+                  raise SystemExit(f"IPA CRC failure: {bad}")
+              names = set(archive.namelist())
+              missing = [item for item in required if item not in names]
+              if missing:
+                  raise SystemExit("Missing IPA components:\n" + "\n".join(missing))
+          print("PASS: IPA archive and required LiveContainer/SideStore components verified.")
+          PY
+
+      - name: Upload IPA and diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-StrataDeck-SideStore-${{ github.run_number }}
+          path: |
+            source/LiveContainer+SideStore.ipa
+            source/build-xcodebuild.log
+          if-no-files-found: error
+          retention-days: 14
