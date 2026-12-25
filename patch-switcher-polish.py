@@ -64,6 +64,18 @@ replace_once(
 
 replace_once(
     dock,
+    """    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {""",
+    """    @objc public func cacheSwitcherPreviewForAppUUID(_ uuid: String) {
+        guard let app = self.apps.first(where: { $0.appUUID == uuid }) else { return }
+        self.captureSwitcherPreview(for: app)
+    }
+
+    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {""",
+    "expose preview cache for individual app minimization"
+)
+
+replace_once(
+    dock,
     """    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
         DispatchQueue.main.async {
             self.apps.forEach { app in
@@ -282,6 +294,17 @@ replace_once(
 )
 
 settings = root / "LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift"
+decorated = root / "LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m"
+replace_once(
+    decorated,
+    """- (void)minimizeWindow {
+    if (self.view.hidden) return;""",
+    """- (void)minimizeWindow {
+    if (self.view.hidden) return;
+    [MultitaskDockManager.shared cacheSwitcherPreviewForAppUUID:self.dataUUID];""",
+    "cache app preview on direct minimize action"
+)
+
 replace_once(
     settings,
     """    @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) var dynamicColors = true
