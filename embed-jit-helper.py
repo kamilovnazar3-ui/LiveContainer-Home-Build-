@@ -45,6 +45,23 @@ with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
     main_bundle_id = main_info.get("CFBundleIdentifier")
     if not main_bundle_id:
         raise SystemExit("Main app bundle identifier is missing.")
+
+    # StikJIT resolves the iOS RemotePairing service with Bonjour. Both the containing
+    # app and the helper extension need the matching local-network privacy declarations.
+    remote_pairing_service = "_remotepairing._tcp"
+    local_network_description = "Find the device's Remote Pairing service to enable JIT."
+    for info in (main_info, helper_info):
+        info["NSLocalNetworkUsageDescription"] = local_network_description
+        services = info.get("NSBonjourServices", [])
+        if not isinstance(services, list):
+            raise SystemExit("NSBonjourServices must be an array in the app Info.plist.")
+        if remote_pairing_service not in services:
+            services.append(remote_pairing_service)
+        info["NSBonjourServices"] = services
+
+    with main_info_path.open("wb") as stream:
+        plistlib.dump(main_info, stream, fmt=plistlib.FMT_XML, sort_keys=False)
+
     helper_info["CFBundleIdentifier"] = main_bundle_id + ".JITHelper"
     helper_info["CFBundleName"] = "JITHelper"
     helper_info["CFBundleDisplayName"] = "Built-in JIT Helper"
@@ -57,10 +74,7 @@ with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
         "NSExtensionContextClass": "NSExtensionContext",
         "NSExtensionContextHostClass": "NSExtensionContext",
     }
-    helper_info["NSLocalNetworkUsageDescription"] = (
-        "Connect to the local development tunnel to prepare and enable JIT."
-    )
-    helper_info["NSBonjourServices"] = helper_info.get("NSBonjourServices", [])
+    helper_info["NSLocalNetworkUsageDescription"] = local_network_description
 
     # The package is unsigned for SideStore. Discard any inherited signature because
     # the cloned extension has a new identifier and a different NSExtension role.
@@ -105,5 +119,14 @@ with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
             raise SystemExit("JIT helper bundle identifier verification failed.")
         if extension.get("NSExtensionPrincipalClass") != "StrataJITRequestHandler":
             raise SystemExit("JIT helper principal class verification failed.")
+        for plist_path in (
+            f"Payload/{app.name}/Info.plist",
+            f"Payload/{app.name}/PlugIns/JITHelper.appex/Info.plist",
+        ):
+            privacy = plistlib.loads(archive.read(plist_path))
+            if remote_pairing_service not in privacy.get("NSBonjourServices", []):
+                raise SystemExit(f"Bonjour RemotePairing service missing from {plist_path}")
+            if not privacy.get("NSLocalNetworkUsageDescription"):
+                raise SystemExit(f"Local Network description missing from {plist_path}")
 
     print(f"PASS: embedded Built-in JIT helper at PlugIns/JITHelper.appex ({output.stat().st_size:,} bytes).")
