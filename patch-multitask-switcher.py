@@ -77,9 +77,9 @@ replace_once(
             }
 
             guard let controller = self.switcherHostingController,
-                  let rootController = window.rootViewController else { return }
+                  let rootController = window.rootViewController,
+                  let overlayRoot = rootController.viewIfLoaded else { return }
             controller.view.frame = window.bounds
-            let overlayRoot = rootController.view
             if controller.parent !== rootController {
                 rootController.addChild(controller)
                 overlayRoot.addSubview(controller.view)
@@ -112,7 +112,7 @@ replace_once(
     @objc public func closeAppFromSwitcher(_ appUUID: String) {
         guard let app = apps.first(where: { $0.appUUID == appUUID }),
               let view = app.view,
-              let controller = view._viewDelegate() as? NSObject else {
+              let controller = view._viewDelegate() else {
             return
         }
         // closeWindow is implemented by DecoratedAppSceneViewController. Calling its
