@@ -115,6 +115,13 @@ replace_once(
               let controller = view._viewDelegate() else {
             return
         }
+
+        // If this is the final card, reveal the native app list immediately instead
+        // of waiting for the asynchronous scene-termination notification to arrive.
+        if apps.count <= 1 {
+            dismissAppSwitcherToAppMenu()
+        }
+
         // closeWindow is implemented by DecoratedAppSceneViewController. Calling its
         // existing selector preserves the upstream termination and cleanup sequence.
         let selector = NSSelectorFromString("closeWindow")
