@@ -443,7 +443,7 @@ if normalized_dock_source != dock_source:
 replace_once(
     dock,
     "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.80, 344) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.70, 660) }",
-    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
+    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.78, 340) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.72, 680) }",
     "reduce switcher card footprint"
 )
 
@@ -499,13 +499,6 @@ replace_once(
 """,
     "",
     "remove instructional footer from the switcher"
-)
-
-replace_once(
-    dock,
-    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.70, 300) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.60, 560) }",
-    "    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.78, 340) }\n    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.72, 680) }",
-    "use native-scale portrait app cards"
 )
 
 replace_once(
