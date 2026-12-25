@@ -523,13 +523,13 @@ private struct MultitaskSwitcherCard: View {
         .opacity(isClosing ? 0 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 30))
         .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
+            DragGesture(minimumDistance: 24)
                 .onChanged { value in
-                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                    guard abs(value.translation.height) > abs(value.translation.width) * 1.15 else { return }
                     verticalOffset = min(0, value.translation.height)
                 }
                 .onEnded { value in
-                    let isVerticalSwipe = abs(value.translation.height) > abs(value.translation.width)
+                    let isVerticalSwipe = abs(value.translation.height) > abs(value.translation.width) * 1.15
                     if isVerticalSwipe && value.translation.height < -90 {
                         closeApp()
                     } else {
