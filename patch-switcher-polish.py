@@ -98,8 +98,8 @@ replace_once(
         appWindow.layoutIfNeeded()
         appView.layoutIfNeeded()
         let cropRect = appView.convert(appView.bounds, to: nil).intersection(appWindow.screen.bounds)
-        guard cropRect.width > 1, cropRect.height > 1,
-              let snapshot = appWindow.screen.snapshotView(afterScreenUpdates: false) else { return }
+        guard cropRect.width > 1, cropRect.height > 1 else { return }
+        let snapshot = appWindow.screen.snapshotView(afterScreenUpdates: false)
 
         self.switcherPreviews[app.appUUID] = snapshot
         self.switcherPreviewRects[app.appUUID] = cropRect
