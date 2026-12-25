@@ -344,11 +344,13 @@ replace_once(
     '''+ (void)startMemoryDonorForGuestProcess {
     static BOOL started = NO;
     static BOOL starting = NO;
-    if (started || starting) return;
-    starting = YES;
+    @synchronized(self) {
+        if (started || starting) return;
+        starting = YES;
+    }
     uint64_t systemHeadroom = LCHostSystemHeadroom();
     if (systemHeadroom < (512ULL << 20)) {
-        starting = NO;
+        @synchronized(self) { starting = NO; }
         NSLog(@"[LCMemory] donor skipped: system headroom %.1f MiB is below 512 MiB",
               (double)systemHeadroom / 1048576.0);
         return;
@@ -356,7 +358,7 @@ replace_once(
 
     [self startServer];
     if (listenerError) {
-        starting = NO;
+        @synchronized(self) { starting = NO; }
         NSLog(@"[LCMemory] donor server unavailable: %@", listenerError.localizedDescription);
         return;
     }
@@ -366,6 +368,7 @@ replace_once(
     NSBundle *pluginBundle = [NSBundle bundleWithURL:pluginURL];
     NSString *identifier = pluginBundle.bundleIdentifier;
     if (!identifier.length) {
+        @synchronized(self) { starting = NO; }
         NSLog(@"[LCMemory] LiveProcess.appex bundle identifier unavailable");
         return;
     }
@@ -373,7 +376,7 @@ replace_once(
     dlopen("/System/Library/Frameworks/ExtensionFoundation.framework/ExtensionFoundation", RTLD_LAZY | RTLD_GLOBAL);
     PKHost *host = [PKHost defaultHost];
     if (!host) {
-        starting = NO;
+        @synchronized(self) { starting = NO; }
         NSLog(@"[LCMemory] PKHost is unavailable");
         return;
     }
@@ -381,7 +384,7 @@ replace_once(
                                  flags:0
                                  found:^(NSSet<PKHostPlugIn *> *plugins, NSError *error) {
         if (error || plugins.count == 0) {
-            starting = NO;
+            @synchronized(self) { starting = NO; }
             NSLog(@"[LCMemory] donor discovery failed: %@", error.localizedDescription);
             return;
         }
@@ -389,7 +392,7 @@ replace_once(
         NSUUID *uuid = [NSUUID UUID];
         PKHostPlugIn *instance = [descriptor createInstanceWithUUID:uuid];
         if (!instance) {
-            starting = NO;
+            @synchronized(self) { starting = NO; }
             NSLog(@"[LCMemory] donor instance creation failed");
             return;
         }
@@ -403,13 +406,15 @@ replace_once(
                     persona:nil sandbox:nil
                       ready:^(NSError *readyError, NSArray<NSNumber *> *pids, NSArray<NSUUID *> *uuids) {
             if (readyError || pids.count == 0) {
-                starting = NO;
+                @synchronized(self) { starting = NO; }
                 NSLog(@"[LCMemory] donor launch failed: %@", readyError.localizedDescription);
                 return;
             }
             donor.pid = pids.firstObject.intValue;
-            started = YES;
-            starting = NO;
+            @synchronized(self) {
+                started = YES;
+                starting = NO;
+            }
             [self resolvePendingRequests];
             NSLog(@"[LCMemory] donor launched pid=%d", donor.pid);
         }];
