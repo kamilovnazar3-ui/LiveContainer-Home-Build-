@@ -235,6 +235,7 @@ private struct LCHomeScreenView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                .id(iconRefresh)
 
                 HStack(spacing: 14) {
                     HStack(spacing: 7) {
@@ -332,10 +333,11 @@ private struct LCHomeScreenView: View {
     }
 
     private func synchronizeInstalledApps() {
-        let installed = Set(apps.compactMap { sortManager.getUniqueIdentifier(for: $0) })
+        let installedIDs = apps.compactMap { sortManager.getUniqueIdentifier(for: $0) }
+        let installed = Set(installedIDs)
         var pages = storedPages
         var placed = Set(pages.flatMap { $0 })
-        for id in installed where !placed.contains(id) {
+        for id in installedIDs where !placed.contains(id) {
             if let page = pages.indices.first(where: { pages[$0].count < maximumIconsPerPage }) {
                 pages[page].append(id)
             } else {
