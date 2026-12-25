@@ -372,6 +372,11 @@ replace_once(
 
     dlopen("/System/Library/Frameworks/ExtensionFoundation.framework/ExtensionFoundation", RTLD_LAZY | RTLD_GLOBAL);
     PKHost *host = [PKHost defaultHost];
+    if (!host) {
+        starting = NO;
+        NSLog(@"[LCMemory] PKHost is unavailable");
+        return;
+    }
     [host discoverPlugInsForAttributes:@{@"NSExtensionIdentifier": identifier}
                                  flags:0
                                  found:^(NSSet<PKHostPlugIn *> *plugins, NSError *error) {
