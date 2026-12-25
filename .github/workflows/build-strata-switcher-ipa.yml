@@ -1,4 +1,4 @@
-name: Build LiveContainer with Strata-style switcher
+name: Build LiveContainer with Strata switcher and Built-in JIT
 
 on:
   push:
@@ -6,6 +6,9 @@ on:
       - strata-deck-adaptation
     paths:
       - patch-strata-deck.py
+      - patch-interface-enhancements.py
+      - patch-builtin-jit.py
+      - embed-jit-helper.py
       - patch-multitask-switcher.py
       - patch-switcher-polish.py
       - .github/workflows/build-strata-switcher-ipa.yml
@@ -20,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and verify Strata deck IPA
+    name: Build and verify Strata deck and Built-in JIT IPA
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -39,6 +42,20 @@ jobs:
           ref: 8db91242de6e8aba139bbb97dcd897dc7ea6294b
           path: source
           submodules: recursive
+
+      - name: Checkout pinned Strata Built-in JIT coordinator
+        uses: actions/checkout@v4
+        with:
+          repository: huzaifahshahid71-ops/Strata
+          ref: 3221d76e332ceb1330882b4d55fdb6a1bf565cb0
+          path: strata-source
+
+      - name: Checkout pinned StikJIT engine and idevice FFI
+        uses: actions/checkout@v4
+        with:
+          repository: StikDebug/StikJIT
+          ref: 32287268fa5824f9edce4cb359f5833ce0cf7b00
+          path: stikjit-source
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -64,7 +81,10 @@ jobs:
             patch-multitask-switcher.py \
             patch-switcher-polish.py \
             patch-strata-deck.py \
-            patch-memory-donor.py
+            patch-memory-donor.py \
+            patch-interface-enhancements.py \
+            patch-builtin-jit.py \
+            embed-jit-helper.py
 
       - name: Apply source patches in production order
         run: |
@@ -75,6 +95,8 @@ jobs:
           python3 patch-switcher-polish.py source
           python3 patch-strata-deck.py source
           python3 patch-memory-donor.py source
+          python3 patch-interface-enhancements.py source
+          python3 patch-builtin-jit.py source strata-source stikjit-source
           git -C source diff --check
           git -C source diff --stat
 
@@ -93,6 +115,46 @@ jobs:
             'LiveProcess/LivePlugIn.m' \
             'LiveContainer/LivePlugInSupport/LivePlugInServer.h' \
             'LiveContainer/LivePlugInSupport/LivePlugInServer.m' \
+            'LiveContainerSwiftUI/Utilities/LCInterfaceWallpaperBackground.swift' \
+            'LiveContainerSwiftUI/Utilities/LCDisplayPreferences.swift' \
+            'LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.h' \
+            'LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.m' \
+            'LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.h' \
+            'LiveContainerSwiftUI/Utilities/LCUtils.h' \
+            'LiveContainerSwiftUI/Utilities/LCUtils.m' \
+            'LiveContainerSwiftUI/Models/LCAppModel.swift' \
+            'LiveContainerSwiftUI/Views/AppList/LCAppListView.swift' \
+            'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift' \
+            'LiveContainerSwiftUI/Views/LiveBoardBuiltInJIT.swift' \
+            'LiveContainerSwiftUI/Views/LiveBoardJITSetup.swift' \
+            'LiveContainerSwiftUI/Views/StrataPairingRecord.swift' \
+            'LiveContainerSwiftUI/Views/StrataJITHandoff.swift' \
+            'LiveProcess/main.m' \
+            'LiveProcess/StrataJITGuestGate.h' \
+            'LiveProcess/StrataJITGuestGate.m' \
+            'ShareExtension/EXExtensionContextImplementationHook.m' \
+            'ShareExtension/StrataJITWorker.swift' \
+            'ShareExtension/StikJIT/BundledScript.swift' \
+            'ShareExtension/StikJIT/DDISession.swift' \
+            'ShareExtension/StikJIT/DeveloperDiskImageService.swift' \
+            'ShareExtension/StikJIT/EndpointProbe.swift' \
+            'ShareExtension/StikJIT/IdeviceFFI.swift' \
+            'ShareExtension/StikJIT/JITSession.swift' \
+            'ShareExtension/StikJIT/ProcessInfo+TXM.swift' \
+            'ShareExtension/StikJIT/ScriptRunner.swift' \
+            'ShareExtension/StikJIT/StikJIT.swift' \
+            'ShareExtension/StikJIT/StikJITError.swift' \
+            'ShareExtension/StikJIT/SynchronousDDIDownloader.swift' \
+            'ShareExtension/universal.js' \
+            'ShareExtension/legacy.js' \
+            'Vendor/StikJIT/LICENSE' \
+            'Vendor/StikJIT/UPSTREAM.txt' \
+            'Vendor/StikJIT/idevice/idevice.h' \
+            'Vendor/StikJIT/idevice/libidevice_ffi.a' \
+            'Vendor/StikJIT/idevice/module.modulemap' \
+            'Vendor/StikJIT/iokit/StikJITIOKit.h' \
+            'Vendor/StikJIT/iokit/module.modulemap' \
+            'xcconfigs/ShareExtension.xcconfig' \
             'LiveContainer/LCBootstrap.m' | sort)"
           ACTUAL="$(git -C source status --porcelain | sed 's/^...//' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
@@ -125,7 +187,9 @@ jobs:
           export archive_path="$ARCHIVE_PATH"
           sh .github/build_github.sh
           test -s "LiveContainer+SideStore.ipa"
-          unzip -t "LiveContainer+SideStore.ipa" | tail -n 2
+          python3 ../embed-jit-helper.py "LiveContainer+SideStore.ipa"
+          unzip -t "LiveContainer+SideStore-JITHelper.ipa" | tail -n 2
+          mv "LiveContainer+SideStore-JITHelper.ipa" "LiveContainer+SideStore.ipa"
           shasum -a 256 "LiveContainer+SideStore.ipa"
 
       - name: Verify IPA payload
@@ -141,6 +205,8 @@ jobs:
               "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore",
               "Payload/LiveContainer.app/Frameworks/SideStoreSupport.framework/SideStoreSupport",
               "Payload/LiveContainer.app/PlugIns/LiveProcess.appex/Info.plist",
+              "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist",
+              "Payload/LiveContainer.app/PlugIns/JITHelper.appex/ShareExtension",
           ]
           with zipfile.ZipFile(ipa) as archive:
               bad = archive.testzip()
@@ -150,13 +216,17 @@ jobs:
               missing = [item for item in required if item not in names]
               if missing:
                   raise SystemExit("Missing IPA components:\n" + "\n".join(missing))
-          print("PASS: IPA archive and required LiveContainer/SideStore components verified.")
+              import plistlib
+              helper_info = plistlib.loads(archive.read("Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist"))
+              assert helper_info["CFBundleIdentifier"].endswith(".JITHelper")
+              assert helper_info["NSExtension"]["NSExtensionPrincipalClass"] == "StrataJITRequestHandler"
+          print("PASS: IPA archive, SideStore and Built-in JIT helper components verified.")
           PY
 
       - name: Upload IPA and diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: LiveContainer-StrataDeck-SideStore-${{ github.run_number }}
+          name: LiveContainer-StrataDeck-BuiltInJIT-SideStore-${{ github.run_number }}
           path: |
             source/LiveContainer+SideStore.ipa
             source/build-xcodebuild.log
