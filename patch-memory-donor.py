@@ -134,6 +134,11 @@ replace_once(
     live_plugin,
     '''    NSDictionary *appInfo = LivePlugInHandler.retrievedAppInfo;
 
+    // Install inside the actual guest process: its UIWindow receives the
+    // three-finger touch sequence. The Darwin notification relays the request
+    // to the single host-side switcher without presenting a second UI here.
+    [[LCGuestTripleTapRelay shared] start];
+
     configError = LCRunGuestExtension(appInfo, argc, argv, envp, apple);
 ''',
     '''    NSDictionary *appInfo = LivePlugInHandler.retrievedAppInfo;
@@ -141,6 +146,11 @@ replace_once(
     if ([appInfo[@"LCMemoryDonor"] boolValue]) {
         return LCMemoryDonorMain(appInfo);
     }
+
+    // Install inside the actual guest process: its UIWindow receives the
+    // three-finger touch sequence. The Darwin notification relays the request
+    // to the single host-side switcher without presenting a second UI here.
+    [[LCGuestTripleTapRelay shared] start];
 
     configError = LCRunGuestExtension(appInfo, argc, argv, envp, apple);
 ''',
