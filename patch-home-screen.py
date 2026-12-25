@@ -317,7 +317,6 @@ private struct LCHomeScreenView: View {
             .ignoresSafeArea(edges: .top)
         }
         .onAppear { synchronizeInstalledApps() }
-        .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }
         .onChange(of: installedAppIDs) { _ in synchronizeInstalledApps() }
         .onChange(of: pageCount) { count in
             selectedPage = min(selectedPage, max(count - 1, 0))
