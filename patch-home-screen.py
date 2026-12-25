@@ -479,6 +479,7 @@ enum LCCustomAppIconStore {
     }
 
     static func save(_ image: UIImage, for appInfo: LCAppInfo) {
+        guard image.size.width > 0, image.size.height > 0 else { return }
         let target = CGSize(width: 256, height: 256)
         let scale = max(target.width / image.size.width, target.height / image.size.height)
         let scaledSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -496,8 +497,12 @@ enum LCCustomAppIconStore {
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        guard (try? data.write(to: url, options: .atomic)) != nil else { return }
-        cache.setObject(resized, forKey: identity(for: appInfo) as NSString)
+        do {
+            try data.write(to: url, options: .atomic)
+            cache.setObject(resized, forKey: identity(for: appInfo) as NSString)
+        } catch {
+            return
+        }
     }
 
     static func remove(for appInfo: LCAppInfo) {
@@ -570,8 +575,8 @@ replace_once(
         guard let provider = results.first?.itemProvider,
               provider.canLoadObject(ofClass: UIImage.self) else { return }
         let appInfo = configuration.model.appInfo
-        provider.loadObject(ofClass: UIImage.self) { [weak self] object, error in
-            guard let image = object as? UIImage, let data = image.pngData() else { return }
+        provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+            guard let image = object as? UIImage else { return }
             DispatchQueue.main.async {
                 LCCustomAppIconStore.save(image, for: appInfo)
                 self?.refreshView()
