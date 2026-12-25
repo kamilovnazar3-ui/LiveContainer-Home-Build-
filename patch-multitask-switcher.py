@@ -295,6 +295,11 @@ replace_once(
         dismissAppSwitcher(restorePrevious: true)
     }
 
+    @objc public func dismissAppSwitcherToAppMenu() {
+        // Keep all virtual apps minimized and reveal LiveContainer's app list.
+        dismissAppSwitcher(restorePrevious: false)
+    }
+
     private func dismissAppSwitcher(restorePrevious: Bool) {
         DispatchQueue.main.async {
             let previousUUID = self.switcherPreviousAppUUID
@@ -386,7 +391,7 @@ private struct MultitaskAppSwitcherView: View {
     var body: some View {
         ZStack {
             Button {
-                dockManager.dismissAppSwitcher()
+                dockManager.dismissAppSwitcherToAppMenu()
             } label: {
                 Color.black.opacity(0.62)
                     .contentShape(Rectangle())
