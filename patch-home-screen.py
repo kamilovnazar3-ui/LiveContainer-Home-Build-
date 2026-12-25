@@ -405,17 +405,21 @@ import UIKit""",
 import UIKit
 
 enum LCCustomAppIconStore {
-    private static func key(for appInfo: LCAppInfo) -> String {
+    private static func fileURL(for appInfo: LCAppInfo) -> URL {
         let scope = appInfo.isShared ? "shared" : "local"
         let bundle = appInfo.bundleIdentifier() ?? "unknown"
-        let path = appInfo.relativeBundlePath ?? "unknown"
-        return "LCCustomAppIcon.\\(scope).\\(bundle).\\(path)"
+        let path = String(describing: appInfo.relativeBundlePath)
+        let safeName = "\(scope)_\(bundle)_\(path)"
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+        let directory = LCPath.lcGroupDataPath.appendingPathComponent("CustomAppIcons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("\(safeName).png")
     }
 
     static func image(for appInfo: LCAppInfo) -> UIImage? {
-        guard let data = LCUtils.appGroupUserDefault.data(forKey: key(for: appInfo)) else {
-            return nil
-        }
+        let url = fileURL(for: appInfo)
+        guard let data = try? Data(contentsOf: url) else { return nil }
         return UIImage(data: data)
     }
 
@@ -432,11 +436,11 @@ enum LCCustomAppIconStore {
         let renderer = UIGraphicsImageRenderer(size: target)
         let resized = renderer.image { _ in image.draw(in: drawRect) }
         guard let data = resized.pngData() else { return }
-        LCUtils.appGroupUserDefault.set(data, forKey: key(for: appInfo))
+        try? data.write(to: fileURL(for: appInfo), options: .atomic)
     }
 
     static func remove(for appInfo: LCAppInfo) {
-        LCUtils.appGroupUserDefault.removeObject(forKey: key(for: appInfo))
+        try? FileManager.default.removeItem(at: fileURL(for: appInfo))
     }
 }""",
     "persistent per-app custom icon storage"
