@@ -305,6 +305,9 @@ private struct LCHomeScreenView: View {
                     .onDrop(of: [.text], isTargeted: nil) { _ in
                         guard let draggedAppID else { return false }
                         var pages = storedPages
+                        for index in pages.indices {
+                            pages[index].removeAll { $0 == draggedAppID }
+                        }
                         pages.append([draggedAppID])
                         save(pages)
                         selectedPage = pages.count - 1
