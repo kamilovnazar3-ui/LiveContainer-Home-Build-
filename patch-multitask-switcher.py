@@ -686,6 +686,20 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
                 name: UIDevice.orientationDidChangeNotification,
                 object: nil
             )
+            // Guest/app windows can be created after the dock manager starts.
+            // Install the gesture as each real window enters the active scene.
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(windowBecameVisible(_:)),
+                name: UIWindow.didBecomeVisibleNotification,
+                object: nil
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(windowBecameVisible(_:)),
+                name: UIWindow.didBecomeKeyNotification,
+                object: nil
+            )
         }
         installForActiveScene()
     }
@@ -706,6 +720,14 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
         DispatchQueue.main.async {
             self.positionHandle()
             self.bringToFront()
+        }
+    }
+
+    @objc private func windowBecameVisible(_ notification: Notification) {
+        guard let window = notification.object as? UIWindow,
+              let scene = window.windowScene else { return }
+        DispatchQueue.main.async {
+            self.installThreeFingerGesture(in: scene)
         }
     }
 
