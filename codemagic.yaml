@@ -129,7 +129,7 @@ workflows:
             'Vendor/StikJIT/iokit/module.modulemap' \
             'xcconfigs/ShareExtension.xcconfig' \
             'LiveContainer/LCBootstrap.m' | sort)"
-          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain | sed 's/^...//' | sort)"
+          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected source changes; refusing to build:"
             printf '%s\n' "$ACTUAL"
