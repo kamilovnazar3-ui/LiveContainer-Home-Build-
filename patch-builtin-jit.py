@@ -50,6 +50,8 @@ for relative in (
     "LiveContainerSwiftUI/Views/LiveBoardJITSetup.swift",
     "LiveContainerSwiftUI/Views/StrataPairingRecord.swift",
     "LiveContainerSwiftUI/Views/StrataJITHandoff.swift",
+    "LiveContainerSwiftUI/Views/StrataJITScriptPolicy.swift",
+    "LiveContainerSwiftUI/Views/StrataJITScriptSelection.swift",
     "ShareExtension/StrataJITWorker.swift",
     "ShareExtension/StrataJITScriptSafety.swift",
     "ShareExtension/EXExtensionContextImplementationHook.m",
@@ -491,6 +493,42 @@ replace_once(
     'LCUtils.launchMultitaskGuestApp(appInfo.displayName()) { pidNumber, error in',
     'LCUtils.launchMultitaskGuestApp(appInfo.displayName(), waitForJIT: builtInJIT) { pidNumber, error in',
     "pause Built-in JIT guest until helper debugger attach"
+)
+
+replace_once(
+    app_model,
+    '''                            if let scriptData = self.jitLaunchScriptJs, !scriptData.isEmpty {
+                                await self.delegate?.jitLaunch(withPID: pidNumber.intValue, withScript: scriptData, appName: self.appInfo.displayName())
+                            } else {''',
+    '''                            let scriptData = builtInJIT ? self.resolvedJITScript : self.jitLaunchScriptJs
+                            if let scriptData, !scriptData.isEmpty {
+                                await self.delegate?.jitLaunch(withPID: pidNumber.intValue, withScript: scriptData, appName: self.appInfo.displayName())
+                            } else {''',
+    "resolve per-app StikJIT script policy before launching the helper"
+)
+
+# Add Strata's verified per-app script policy and expose mode selection.
+app_settings = root / "LiveContainerSwiftUI/Views/AppList/AppSettings/LCAppSettingsView.swift"
+replace_once(
+    app_settings,
+    '''                if #available(iOS 26.0, *), model.uiIsJITNeeded, !model.uiIs32bit {
+                    HStack {''',
+    '''                if #available(iOS 17.4, *), (model.uiIsJITNeeded || model.uiIs32bit) {
+                    Picker("JIT script", selection: Binding(
+                        get: { model.strataJITScriptMode },
+                        set: { model.strataJITScriptMode = $0 }
+                    )) {
+                        ForEach(StrataJITScriptMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    Text("Automatic keeps an imported script and uses Built-in Universal only for verified compatible apps. Select Built-in Universal only when the app or emulator supports it; other apps need their recommended script.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if #available(iOS 26.0, *), (model.uiIsJITNeeded || model.uiIs32bit) {
+                    HStack {''',
+    "expose Automatic, Universal and imported per-app JIT script modes"
 )
 
 # Start the helper from LiveContainer itself instead of opening StikDebug as a separate app.
