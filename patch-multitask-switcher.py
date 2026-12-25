@@ -140,6 +140,105 @@ replace_once(
     "switcher dock icon"
 )
 
+# Repair the upstream registration race: LCUtils first adds an app with view:nil,
+# then DecoratedAppSceneViewController registers the same UUID with the real UIView.
+replace_once(
+    """    @objc public func addRunningAppWithInfo(_ appInfo: LCAppInfo?, appUUID: String, view: UIView?) {
+        guard isDockEnabled() else { return }
+
+        if apps.contains(where: { $0.appUUID == appUUID }) {
+            return
+        }
+
+        let appName = appInfo?.displayName() ?? "Unknown App"
+        let appModel = DockAppModel(appName: appName, appUUID: appUUID, appInfo: appInfo, view: view)
+
+        DispatchQueue.main.async {
+            self.apps.append(appModel)
+
+            if self.apps.count == 1 {
+                self.showDock()
+            } else if self.isVisible {
+                self.updateDockFrame()
+            }
+        }
+    }
+""",
+    """    @objc public func addRunningAppWithInfo(_ appInfo: LCAppInfo?, appUUID: String, view: UIView?) {
+        guard isDockEnabled() else { return }
+
+        DispatchQueue.main.async {
+            if let index = self.apps.firstIndex(where: { $0.appUUID == appUUID }) {
+                let existing = self.apps[index]
+                let resolvedInfo = appInfo ?? existing.appInfo
+                let resolvedView = view ?? existing.view
+                let resolvedName = resolvedInfo?.displayName() ?? existing.appName
+                self.apps[index] = DockAppModel(
+                    appName: resolvedName,
+                    appUUID: appUUID,
+                    appInfo: resolvedInfo,
+                    view: resolvedView
+                )
+                if self.isVisible {
+                    self.updateDockFrame()
+                }
+                return
+            }
+
+            let appName = appInfo?.displayName() ?? "Unknown App"
+            let appModel = DockAppModel(appName: appName, appUUID: appUUID, appInfo: appInfo, view: view)
+            self.apps.append(appModel)
+
+            if self.apps.count == 1 {
+                self.showDock()
+            } else if self.isVisible {
+                self.updateDockFrame()
+            }
+        }
+    }
+""",
+    "repair duplicate running-app registration"
+)
+
+replace_once(
+    """    private func collapsedDockHeight(for width: CGFloat) -> CGFloat {
+        let buttonSize = calculateButtonSize(for: width)
+        return Constants.dockVerticalPadding + buttonSize
+    }
+""",
+    """    private func collapsedDockHeight(for width: CGFloat) -> CGFloat {
+        let buttonSize = calculateButtonSize(for: width)
+        return Constants.dockVerticalPadding + buttonSize * 2 + Constants.dockContentSpacing
+    }
+""",
+    "reserve room for the collapsed-dock switcher button"
+)
+
+replace_once(
+    """                if dockManager.isCollapsed {
+                    CollapsedDockView(isHidden: dockManager.isDockHidden)
+                        .onTapGesture {
+                            dockManager.toggleDockCollapse()
+                        }
+                } else {
+""",
+    """                if dockManager.isCollapsed {
+                    VStack(spacing: 8) {
+                        CollapsedDockView(isHidden: dockManager.isDockHidden)
+                            .onTapGesture {
+                                dockManager.toggleDockCollapse()
+                            }
+
+                        MinimizeAllButtonView()
+                            .onTapGesture {
+                                dockManager.showAppSwitcher()
+                            }
+                    }
+                } else {
+""",
+    "expose switcher while dock is collapsed"
+)
+
 # Swift 6 rejects IteratorProtocol.makeIterator in this async context.
 # FileManager.DirectoryEnumerator is synchronous, so iterate it explicitly.
 storage = root / "LiveContainerSwiftUI/Models/LCStorageManagementModel.swift"
