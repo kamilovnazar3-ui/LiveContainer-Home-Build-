@@ -544,17 +544,23 @@ private struct MultitaskSwitcherCard: View {
         .opacity(isClosing ? 0 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 30))
         .simultaneousGesture(
-            DragGesture(minimumDistance: 24)
+            DragGesture(minimumDistance: 12, coordinateSpace: .local)
                 .onChanged { value in
-                    guard abs(value.translation.height) > abs(value.translation.width) * 1.15 else { return }
-                    verticalOffset = min(0, value.translation.height)
+                    // Let the horizontal ScrollView own horizontal movement.
+                    let dx = abs(value.translation.width)
+                    let dy = abs(value.translation.height)
+                    guard dy > dx * 1.12 else { return }
+                    verticalOffset = min(0, max(-cardHeight * 1.25, value.translation.height))
                 }
                 .onEnded { value in
-                    let isVerticalSwipe = abs(value.translation.height) > abs(value.translation.width) * 1.15
-                    if isVerticalSwipe && value.translation.height < -90 {
+                    let dx = abs(value.translation.width)
+                    let dy = abs(value.translation.height)
+                    let isVerticalSwipe = dy > dx * 1.12
+                    let projectedUpwardTravel = min(value.translation.height, value.predictedEndTranslation.height)
+                    if isVerticalSwipe && projectedUpwardTravel < -105 {
                         closeApp()
                     } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.82)) {
                             verticalOffset = 0
                         }
                     }
@@ -564,12 +570,12 @@ private struct MultitaskSwitcherCard: View {
 
     private func closeApp() {
         guard !isClosing else { return }
-        withAnimation(.easeIn(duration: 0.2)) {
+        withAnimation(.easeIn(duration: 0.22)) {
             isClosing = true
-            verticalOffset = -460
+            verticalOffset = -max(cardHeight, UIScreen.main.bounds.height)
         }
         let uuid = app.appUUID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.23) {
             dockManager.closeAppFromSwitcher(uuid)
         }
     }
