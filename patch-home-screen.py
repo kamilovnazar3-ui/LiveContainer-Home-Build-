@@ -224,9 +224,15 @@ private struct LCHomeScreenView: View {
         return pages.isEmpty ? [[]] : pages
     }
 
+    private func uniqueID(for app: LCAppModel) -> String? {
+        guard let bundleID = app.appInfo.bundleIdentifier(),
+              let relativePath = app.appInfo.relativeBundlePath else { return nil }
+        return "\(bundleID):\(relativePath)"
+    }
+
     private var appByID: [String: LCAppModel] {
         Dictionary(uniqueKeysWithValues: apps.compactMap { app in
-            guard let id = app.appInfo.relativeBundlePath else { return nil }
+            guard let id = uniqueID(for: app) else { return nil }
             return (id, app)
         })
     }
@@ -354,7 +360,7 @@ private struct LCHomeScreenView: View {
     }
 
     private func synchronizeInstalledApps() {
-        let installedIDs = apps.compactMap { $0.appInfo.relativeBundlePath }
+        let installedIDs = apps.compactMap { uniqueID(for: $0) }
         let installed = Set(installedIDs)
         var pages = storedPages
         var placed = Set(pages.flatMap { $0 })
