@@ -33,7 +33,8 @@ workflows:
             'LiveContainerSwiftUI/Models/LCStorageManagementModel.swift' \
             'LiveProcess/LivePlugIn.m' \
             'LiveContainer/LivePlugInSupport/LivePlugInServer.h' \
-            'LiveContainer/LivePlugInSupport/LivePlugInServer.m' \\\n            'LiveContainer/LCBootstrap.m' | sort)"
+            'LiveContainer/LivePlugInSupport/LivePlugInServer.m' \
+            'LiveContainer/LCBootstrap.m' | sort)"
           ACTUAL="$(git -C "$CM_BUILD_DIR/LiveContainer" status --porcelain | sed 's/^...//' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected changed files; stopping to protect all non-UI code:"
