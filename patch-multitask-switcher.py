@@ -382,6 +382,247 @@ decorated.write_text(decorated_source)
 
 dock.write_text(dock.read_text() + r'''
 
+// MARK: - In-container iOS-style app switcher
+
+@available(iOS 16.0, *)
+private struct MultitaskAppSwitcherView: View {
+    @EnvironmentObject private var dockManager: MultitaskDockManager
+    @State private var isPresented = false
+
+    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.80, 344) }
+    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.70, 660) }
+
+    var body: some View {
+        ZStack {
+            Button {
+                dockManager.dismissAppSwitcherToAppMenu()
+            } label: {
+                Color.black.opacity(isPresented ? 0.64 : 0)
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+            }
+            .buttonStyle(.plain)
+
+            VStack(spacing: 16) {
+                HStack {
+                    Text("Recent Apps")
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(.white)
+                    Spacer()
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 12)
+
+                if dockManager.apps.isEmpty {
+                    Spacer()
+                    Text("No running apps")
+                        .foregroundStyle(.white.opacity(0.8))
+                    Spacer()
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 14) {
+                                ForEach(Array(dockManager.apps.reversed())) { app in
+                                    MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
+                                        .id(app.appUUID)
+                                }
+                            }
+                            .padding(.horizontal, max(16, (UIScreen.main.bounds.width - cardWidth) / 2))
+                            .padding(.vertical, 18)
+                        }
+                        .onAppear {
+                            if let firstApp = dockManager.apps.reversed().first {
+                                proxy.scrollTo(firstApp.appUUID, anchor: .center)
+                            }
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                                isPresented = true
+                            }
+                        }
+                    }
+                }
+
+                Text("Swipe up on a card to close · Tap empty space to cancel")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .padding(.bottom, 14)
+            }
+            .padding(.top, 8)
+            .offset(y: isPresented ? 0 : 24)
+            .opacity(isPresented ? 1 : 0)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+@available(iOS 16.0, *)
+private struct MultitaskSwitcherCard: View {
+    let app: DockAppModel
+    let cardWidth: CGFloat
+    let cardHeight: CGFloat
+    @EnvironmentObject private var dockManager: MultitaskDockManager
+    @State private var verticalOffset: CGFloat = 0
+    @State private var isClosing = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group {
+                if let preview = dockManager.switcherPreviews[app.appUUID] {
+                    SwitcherSnapshotView(snapshot: preview)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(Color.white.opacity(0.08))
+                        VStack(spacing: 12) {
+                            if let icon = app.appInfo?.iconIsDarkIcon(false) {
+                                Image(uiImage: icon)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 64, height: 64)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                            } else {
+                                Image(systemName: "app.fill")
+                                    .font(.system(size: 48))
+                                    .foregroundStyle(.white.opacity(0.55))
+                            }
+                            Text(app.appName)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .frame(height: cardHeight - 70)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard !isClosing else { return }
+                dockManager.switchToAppFromSwitcher(app.appUUID)
+            }
+
+            HStack(spacing: 10) {
+                if let icon = app.appInfo?.iconIsDarkIcon(false) {
+                    Image(uiImage: icon)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                } else {
+                    Image(systemName: "app.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(app.appName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 58)
+            .background(.regularMaterial)
+        }
+        .frame(width: cardWidth, height: cardHeight)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 30))
+        .overlay(
+            RoundedRectangle(cornerRadius: 30)
+                .stroke(.white.opacity(0.20), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 9)
+        .offset(y: verticalOffset)
+        .scaleEffect(isClosing ? 0.82 : 1)
+        .opacity(isClosing ? 0 : 1)
+        .contentShape(RoundedRectangle(cornerRadius: 30))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { value in
+                    guard abs(value.translation.height) > abs(value.translation.width) * 1.15 else { return }
+                    verticalOffset = min(0, value.translation.height)
+                }
+                .onEnded { value in
+                    let isVerticalSwipe = abs(value.translation.height) > abs(value.translation.width) * 1.15
+                    if isVerticalSwipe && value.translation.height < -90 {
+                        closeApp()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            verticalOffset = 0
+                        }
+                    }
+                }
+        )
+    }
+
+    private func closeApp() {
+        guard !isClosing else { return }
+        withAnimation(.easeIn(duration: 0.2)) {
+            isClosing = true
+            verticalOffset = -460
+        }
+        let uuid = app.appUUID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            dockManager.closeAppFromSwitcher(uuid)
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct SwitcherSnapshotView: UIViewRepresentable {
+    let snapshot: UIView
+
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.backgroundColor = .secondarySystemBackground
+        snapshot.frame = container.bounds
+        snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(snapshot)
+        return container
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        if snapshot.superview !== uiView {
+            snapshot.removeFromSuperview()
+            snapshot.frame = uiView.bounds
+            snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            uiView.addSubview(snapshot)
+        }
+    }
+}
+''')
+print("Added the in-container app switcher UI to MultitaskDockView.swift.")
+
+
+replace_once(
+    """        setupDockView()
+        NotificationCenter.default.addObserver(
+""",
+    """        setupDockView()
+        EdgeMultitaskHandleController.shared.start()
+        NotificationCenter.default.addObserver(
+""",
+    "install persistent right-edge multitasking handle"
+)
+
+replace_once(
+    """            if self.apps.count == 1 {
+                self.showDock()
+            } else if self.isVisible {
+                self.updateDockFrame()
+            }
+""",
+    """            if self.apps.count == 1 {
+                EdgeMultitaskHandleController.shared.show()
+            } else if self.isVisible {
+                self.updateDockFrame()
+            }
+""",
+    "show right-edge handle when the dock is collapsed"
+)
+
+dock.write_text(dock.read_text() + r'''
+ 
 // MARK: - Persistent right-edge multitasking handle
 
 final class MultitaskPassThroughWindow: UIWindow {
@@ -432,6 +673,10 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
                 object: nil
             )
         }
+        installForActiveScene()
+    }
+
+    func show() {
         installForActiveScene()
     }
 
@@ -503,7 +748,6 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
 
     private func configureGestures(on handle: EdgeMultitaskHandleView) {
         guard handle.gestureRecognizers?.isEmpty ?? true else { return }
-
         let tap = UITapGestureRecognizer(target: self, action: #selector(openSwitcher))
         let swipe = UIPanGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
         swipe.delegate = self
@@ -526,12 +770,9 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
     }
 
     @objc private func handleSwipe(_ gesture: UIPanGestureRecognizer) {
-        guard let window = overlayWindow else { return }
-        let translation = gesture.translation(in: window)
-        if gesture.state == .ended {
-            if translation.x < -12 {
-                openSwitcher()
-            }
+        let translation = gesture.translation(in: overlayWindow)
+        if gesture.state == .ended && translation.x < -12 {
+            openSwitcher()
         }
     }
 
@@ -570,9 +811,10 @@ private final class EdgeMultitaskHandleView: UIView {
             width: width,
             height: height
         )
-        let path = UIBezierPath(roundedRect: capsule, cornerRadius: width / 2)
-        UIColor.white.withAlphaComponent(0.78).setFill()
-        path.fill()
+        UIBezierPath(roundedRect: capsule, cornerRadius: width / 2)
+            .fill()
+        UIColor.white.withAlphaComponent(0.82).setFill()
+        UIBezierPath(roundedRect: capsule, cornerRadius: width / 2).fill()
     }
 }
 ''')
