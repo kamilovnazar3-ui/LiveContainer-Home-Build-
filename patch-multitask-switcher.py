@@ -655,6 +655,7 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
     private var handle: EdgeMultitaskHandleView?
     private var isObservingLifecycle = false
     private let tripleTapWindows = NSHashTable<UIWindow>.weakObjects()
+    private let tripleTapViews = NSHashTable<UIView>.weakObjects()
 
     private let hitWidth: CGFloat = 28
     private let hitHeight: CGFloat = 104
@@ -773,6 +774,11 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
     }
 
     private func installThreeFingerGesture(in scene: UIWindowScene) {
+        for app in apps {
+            if let appView = app.view {
+                installThreeFingerGesture(on: appView)
+            }
+        }
         for window in scene.windows where window !== overlayWindow && !window.isHidden {
             guard !tripleTapWindows.contains(window) else { continue }
             let tap = UITapGestureRecognizer(target: self, action: #selector(openSwitcher))
@@ -781,9 +787,23 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
             tap.cancelsTouchesInView = false
             tap.delaysTouchesBegan = false
             tap.delegate = self
+            window.isMultipleTouchEnabled = true
             window.addGestureRecognizer(tap)
             tripleTapWindows.add(window)
         }
+    }
+
+    func installThreeFingerGesture(on view: UIView) {
+        guard !tripleTapViews.contains(view) else { return }
+        view.isMultipleTouchEnabled = true
+        let tap = UITapGestureRecognizer(target: self, action: #selector(openSwitcher))
+        tap.numberOfTouchesRequired = 3
+        tap.numberOfTapsRequired = 1
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delegate = self
+        view.addGestureRecognizer(tap)
+        tripleTapViews.add(view)
     }
 
     private func positionHandle() {
