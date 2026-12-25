@@ -302,7 +302,7 @@ replace_once(
 )
 replace_once(
     settings,
-    '''    func copyError() {''',
+    '''    func handleURL(url: URL) {''',
     '''    @MainActor
     private func saveInterfaceWallpaper(from item: PhotosPickerItem) async {
         do {
@@ -330,7 +330,7 @@ replace_once(
         }
     }
 
-    func copyError() {''',
+    func handleURL(url: URL) {''',
     "save and resize the selected wallpaper"
 )
 
