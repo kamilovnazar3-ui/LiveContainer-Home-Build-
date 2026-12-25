@@ -103,15 +103,16 @@ for config_id, config_name in (
     ("17E23DEB2F443A9300C55733", "Debug"),
     ("17E23DEC2F443A9300C55733", "Release"),
 ):
-    marker = f"\\t\\t{config_id} /* {config_name} */ = {{"
+    marker = f"{config_id} /* {config_name} */ = {{"
     start = project_source.find(marker)
     if start < 0:
         raise SystemExit(f"Could not find ShareExtension {config_name} build settings.")
-    end_marker = "\\n\\t\\t};"
-    end = project_source.find(end_marker, start)
-    if end < 0:
+    name_marker = f"name = {config_name};"
+    name_end = project_source.find(name_marker, start)
+    end = project_source.find("};", name_end)
+    if name_end < 0 or end < 0:
         raise SystemExit(f"Could not find end of ShareExtension {config_name} build settings.")
-    end += len(end_marker)
+    end += 2
     block = project_source[start:end]
     if block.count('OTHER_LDFLAGS = "";') != 1:
         raise SystemExit(f"Unexpected ShareExtension {config_name} OTHER_LDFLAGS.")
