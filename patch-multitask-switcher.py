@@ -76,11 +76,16 @@ replace_once(
                 self.switcherHostingController = controller
             }
 
-            guard let controller = self.switcherHostingController else { return }
+            guard let controller = self.switcherHostingController,
+                  let rootController = window.rootViewController else { return }
             controller.view.frame = window.bounds
-            let overlayRoot = window.rootViewController?.view ?? window
-            if controller.view.superview !== overlayRoot {
-                controller.view.removeFromSuperview()
+            let overlayRoot = rootController.view
+            if controller.parent !== rootController {
+                controller.willMove(toParent: rootController)
+                rootController.addChild(controller)
+                overlayRoot.addSubview(controller.view)
+                controller.didMove(toParent: rootController)
+            } else if controller.view.superview !== overlayRoot {
                 overlayRoot.addSubview(controller.view)
             }
             controller.view.layer.zPosition = CGFloat.greatestFiniteMagnitude
@@ -89,7 +94,11 @@ replace_once(
 
     @objc public func dismissAppSwitcher() {
         DispatchQueue.main.async {
-            self.switcherHostingController?.view.removeFromSuperview()
+            if let controller = self.switcherHostingController {
+                controller.willMove(toParent: nil)
+                controller.view.removeFromSuperview()
+                controller.removeFromParent()
+            }
             self.switcherPreviews.removeAll()
         }
     }
