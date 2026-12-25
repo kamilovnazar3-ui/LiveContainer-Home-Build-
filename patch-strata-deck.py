@@ -161,7 +161,7 @@ private struct MultitaskAppSwitcherView: View {
                             y: geometry.size.height * 0.49 - baseHeight / 2 - headerHeight
                                 + (isPresented ? 0 : 24)
                         )
-                        .zIndex(-Double(item.offset))
+                        .zIndex(Double(orderedApps.count - item.offset))
                         .animation(
                             .spring(response: 0.40, dampingFraction: 0.88),
                             value: isPresented
@@ -305,7 +305,7 @@ private struct MultitaskSwitcherCard: View {
                 Spacer(minLength: 0)
             }
             .frame(width: cardWidth * 0.84, height: 28, alignment: .leading)
-            .opacity(headerOpacity)
+            .opacity(Double(headerOpacity))
 
             ZStack {
                 RoundedRectangle(cornerRadius: cornerRadius)
@@ -332,7 +332,7 @@ private struct MultitaskSwitcherCard: View {
                 }
 
                 Rectangle()
-                    .fill(Color.black.opacity(shadeOpacity))
+                    .fill(Color.black.opacity(Double(shadeOpacity)))
                     .allowsHitTesting(false)
             }
             .frame(width: cardWidth, height: cardHeight)
@@ -342,16 +342,16 @@ private struct MultitaskSwitcherCard: View {
                     .stroke(Color.white.opacity(0.18), lineWidth: 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .onTapGesture {
-                guard !isClosing else { return }
-                onSelect()
-            }
         }
         .frame(width: cardWidth, height: cardHeight + 36, alignment: .top)
         .offset(y: verticalOffset)
         .scaleEffect(isClosing ? 0.98 : 1)
         .opacity(isClosing ? 0 : 1)
         .contentShape(Rectangle())
+        .onTapGesture {
+            guard !isClosing else { return }
+            onSelect()
+        }
         .simultaneousGesture(verticalDismissGesture)
     }
 
