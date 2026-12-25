@@ -274,6 +274,8 @@ private struct LCHomeScreenView: View {
                             Circle()
                                 .fill(index == selectedPage ? Color.white : Color.white.opacity(0.35))
                                 .frame(width: 6, height: 6)
+                                .padding(6)
+                                .contentShape(Rectangle())
                                 .onTapGesture { selectedPage = index }
                                 .onDrop(of: [.text], isTargeted: nil) { _ in
                                     moveDraggedApp(to: index, before: nil)
@@ -289,6 +291,15 @@ private struct LCHomeScreenView: View {
                             .foregroundStyle(.white.opacity(0.85))
                     }
                     .accessibilityLabel("Add Home Screen page")
+                    .onDrop(of: [.text], isTargeted: nil) { _ in
+                        guard let draggedAppID else { return false }
+                        var pages = storedPages
+                        pages.append([draggedAppID])
+                        save(pages)
+                        selectedPage = pages.count - 1
+                        self.draggedAppID = nil
+                        return true
+                    }
                 }
                 .padding(.bottom, 8)
             }
