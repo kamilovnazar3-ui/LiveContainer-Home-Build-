@@ -21,7 +21,7 @@ workflows:
           set -euo pipefail
           python3 "$CM_BUILD_DIR/patch-app-grid.py" "$CM_BUILD_DIR/LiveContainer"
           python3 "$CM_BUILD_DIR/patch-multitask-switcher.py" "$CM_BUILD_DIR/LiveContainer"
-          python3 "$CM_BUILD_DIR/patch-memory-monitor.py" "$CM_BUILD_DIR/LiveContainer"
+          python3 "$CM_BUILD_DIR/patch-memory-donor.py" "$CM_BUILD_DIR/LiveContainer"
           git -C "$CM_BUILD_DIR/LiveContainer" diff --check
 
           EXPECTED="$(printf '%s\n' \
@@ -33,7 +33,7 @@ workflows:
             'LiveContainerSwiftUI/Models/LCStorageManagementModel.swift' \
             'LiveProcess/LivePlugIn.m' \
             'LiveContainer/LivePlugInSupport/LivePlugInServer.h' \
-            'LiveContainer/LivePlugInSupport/LivePlugInServer.m' | sort)"
+            'LiveContainer/LivePlugInSupport/LivePlugInServer.m' \\\n            'LiveContainer/LCBootstrap.m' | sort)"
           ACTUAL="$(git -C "$CM_BUILD_DIR/LiveContainer" status --porcelain | sed 's/^...//' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected changed files; stopping to protect all non-UI code:"
