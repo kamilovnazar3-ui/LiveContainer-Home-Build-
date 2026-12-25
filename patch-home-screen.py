@@ -191,7 +191,7 @@ replace_once(
 replace_once(
     app_list,
     '        .navigationViewStyle(StackNavigationViewStyle())',
-    '        .navigationViewStyle(StackNavigationViewStyle())\n        .toolbar(.hidden, for: .navigationBar)',
+    '        .navigationViewStyle(StackNavigationViewStyle())\n        .navigationBarHidden(true)',
     'remove the stock navigation bar and its black top strip'
 )
 
