@@ -80,8 +80,8 @@ replace_once(
 worker = root / "ShareExtension/StrataJITWorker.swift"
 replace_once(
     worker,
-    "import Foundation\\n",
-    "import Foundation\\nimport StikJIT\\n",
+    "import Foundation\n",
+    "import Foundation\nimport StikJIT\n",
     "import the prebuilt StikJIT XCFramework into the helper extension"
 )
 
