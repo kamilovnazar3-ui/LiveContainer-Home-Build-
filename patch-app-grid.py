@@ -63,6 +63,7 @@ replace_once(
                     TabView(selection: $homePage) {
                         ForEach(0..<homePageCount, id: \.self) { pageIndex in
                             let pageApps = Array(filteredApps.dropFirst(pageIndex * 24).prefix(24))
+                            VStack(spacing: 0) {
                             LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 8) {
                                 ForEach(pageApps, id: \.self) { app in
                                     LCAppBanner(appModel: app, delegate: self)
