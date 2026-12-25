@@ -125,7 +125,7 @@ private struct MultitaskAppSwitcherView: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        dockManager.dismissAppSwitcher()
+                        dockManager.dismissAppSwitcherToAppMenu()
                     }
 
                 if orderedApps.isEmpty {
@@ -135,8 +135,8 @@ private struct MultitaskAppSwitcherView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
                 } else {
-                    ForEach(orderedApps.indices, id: \.self) { index in
-                        let app = orderedApps[index]
+                    ForEach(orderedApps, id: \.appUUID) { app in
+                        let index = orderedApps.firstIndex(where: { $0.appUUID == app.appUUID }) ?? 0
                         let metrics = cardMetrics(
                             index: index,
                             position: deckPosition,
@@ -176,11 +176,15 @@ private struct MultitaskAppSwitcherView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
             .simultaneousGesture(horizontalDeckGesture(size: geometry.size))
             .onAppear {
+                closingAppIDs.removeAll()
                 deckPage = 0
                 deckPosition = 0
                 withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
                     isPresented = true
                 }
+            }
+            .onChange(of: dockManager.apps.map(\.appUUID)) { ids in
+                closingAppIDs.formIntersection(Set(ids))
             }
             .onChange(of: orderedAppIDs) { ids in
                 let lastPage = max(0, ids.count - 1)
@@ -457,10 +461,105 @@ source = source[:start] + deck_section + "\n" + source[end:]
 # one presentation only and must not leak into the next guest session.
 old_cleanup = """            self.switcherPreviews.removeAll()
             self.switcherPreviewRects.removeAll()"""
-new_cleanup = """            self.switcherPreviews.removeAll()
-            self.switcherPreviewRects.removeAll()
+new_cleanup = """            // Keep each still-running guest's last render-server snapshot.
+            // removeRunningApp clears only the snapshot belonging to a terminated guest.
             self.switcherForegroundAppUUID = nil"""
 replace_once(old_cleanup, new_cleanup, "clear deck foreground and preview state")
+
+
+# Bind removals to the exact guest window. A container UUID can be relaunched
+# before the previous scene's termination callback is delivered.
+old_remove = """    @objc public func removeRunningApp(_ appUUID: String) {
+        guard isDockEnabled() else { return }
+        
+        DispatchQueue.main.async {
+            self.apps.removeAll { $0.appUUID == appUUID }
+            
+            if self.apps.isEmpty {
+                self.hideDock()
+                self.dismissAppSwitcher()
+            } else if self.isVisible {
+                self.updateDockFrame()
+            }
+        }
+    }
+"""
+new_remove = """    @objc public func removeRunningApp(_ appUUID: String) {
+        removeRunningApp(appUUID, ifMatchingView: nil)
+    }
+
+    @objc(removeRunningApp:ifMatchingView:)
+    public func removeRunningApp(_ appUUID: String, ifMatchingView exitingView: UIView?) {
+        guard isDockEnabled() else { return }
+
+        DispatchQueue.main.async {
+            guard let index = self.apps.firstIndex(where: { $0.appUUID == appUUID }) else {
+                self.switcherPreviews.removeValue(forKey: appUUID)
+                self.switcherPreviewRects.removeValue(forKey: appUUID)
+                return
+            }
+
+            // Ignore a delayed callback from an older process/window instance.
+            if let exitingView {
+                guard let currentView = self.apps[index].view, currentView === exitingView else {
+                    NSLog("[LCMultitask] Ignoring stale guest-exit callback for %@", appUUID)
+                    return
+                }
+            }
+
+            self.apps.remove(at: index)
+            self.switcherPreviews.removeValue(forKey: appUUID)
+            self.switcherPreviewRects.removeValue(forKey: appUUID)
+
+            if self.apps.isEmpty {
+                self.hideDock()
+                self.dismissAppSwitcherToAppMenu()
+            } else if self.isVisible {
+                self.updateDockFrame()
+            }
+        }
+    }
+"""
+replace_once(dock, old_remove, new_remove, "generation-safe guest termination lifecycle")
+
+# A nil-view registration starts a fresh guest launch. Do not retain an older
+# window while the new DecoratedAppSceneViewController is being constructed.
+old_registration = """                let existing = self.apps[index]
+                let resolvedInfo = appInfo ?? existing.appInfo
+                let resolvedView = view ?? existing.view
+                let resolvedName = resolvedInfo?.displayName() ?? existing.appName
+                if let resolvedView {
+                    EdgeMultitaskHandleController.shared.installThreeFingerGesture(on: resolvedView)
+                }
+                self.apps[index] = DockAppModel(
+                    appName: resolvedName,
+                    appUUID: appUUID,
+                    appInfo: resolvedInfo,
+                    view: resolvedView
+                )
+"""
+new_registration = """                let existing = self.apps[index]
+                let resolvedInfo = appInfo ?? existing.appInfo
+                let resolvedName = resolvedInfo?.displayName() ?? existing.appName
+                if let view {
+                    EdgeMultitaskHandleController.shared.installThreeFingerGesture(on: view)
+                }
+                self.apps[index] = DockAppModel(
+                    appName: resolvedName,
+                    appUUID: appUUID,
+                    appInfo: resolvedInfo,
+                    view: view
+                )
+"""
+replace_once(dock, old_registration, new_registration, "avoid stale window reuse during relaunch")
+
+decorated = root / "LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m"
+replace_once(
+    decorated,
+    "[dock removeRunningApp:self.dataUUID];",
+    "[dock removeRunningApp:self.dataUUID ifMatchingView:self.view];",
+    "remove only the guest window that actually terminated"
+)
 
 dock.write_text(source)
 print("Strata stacked deck, card gestures and process-close path installed.")
