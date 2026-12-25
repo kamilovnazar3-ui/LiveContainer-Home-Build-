@@ -82,32 +82,31 @@ replace_once(
                                             )
                                         )
                                 }
-                                if pageIndex == homePageCount - 1 {
-                                    Button {
-                                        savedHomePageCount += 1
-                                    } label: {
-                                        VStack(spacing: 7) {
-                                            Image(systemName: "plus")
-                                                .font(.system(size: 25, weight: .medium))
-                                                .frame(width: 58, height: 58)
-                                                .background(.secondary.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
-                                            Text("Add Page")
-                                                .font(.system(size: 10, weight: .medium))
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 96)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
                             }
                             .padding(.horizontal, 5)
                             .padding(.top, 10)
-                            .tag(pageIndex)
+                            if pageIndex == homePageCount - 1 {
+                                Button {
+                                    savedHomePageCount += 1
+                                } label: {
+                                    HStack(spacing: 7) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 13, weight: .semibold))
+                                        Text("Add Page")
+                                            .font(.system(size: 11, weight: .medium))
+                                    }
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 34)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .tag(pageIndex)
                         }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: appPages.count > 1 ? .always : .never))
+                    .tabViewStyle(.page(indexDisplayMode: homePageCount > 1 ? .always : .never))
                     .frame(height: 660)
                     .onChange(of: filteredApps) { _ in homePage = 0 }
                     .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
