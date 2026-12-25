@@ -81,7 +81,6 @@ replace_once(
             controller.view.frame = window.bounds
             let overlayRoot = rootController.view
             if controller.parent !== rootController {
-                controller.willMove(toParent: rootController)
                 rootController.addChild(controller)
                 overlayRoot.addSubview(controller.view)
                 controller.didMove(toParent: rootController)
