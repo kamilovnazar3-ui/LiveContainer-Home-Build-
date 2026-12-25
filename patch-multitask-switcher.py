@@ -140,10 +140,26 @@ replace_once(
     "switcher dock icon"
 )
 
+# Swift 6 rejects IteratorProtocol.makeIterator in this async context.
+# FileManager.DirectoryEnumerator is synchronous, so iterate it explicitly.
+storage = root / "LiveContainerSwiftUI/Models/LCStorageManagementModel.swift"
+storage_source = storage.read_text()
+old_loop = """        for case let fileURL as URL in enumerator {
+            try Task.checkCancellation()
+"""
+new_loop = """        while let fileURL = enumerator.nextObject() as? URL {
+            try Task.checkCancellation()
+"""
+if storage_source.count(old_loop) != 1:
+    raise SystemExit("Swift 6 storage loop: expected exactly one matching block")
+storage.write_text(storage_source.replace(old_loop, new_loop, 1))
+print("Patched Swift 6-compatible storage enumeration")
+
 dock.write_text(dock.read_text() + r'''
 
 // MARK: - In-container iOS-style app switcher
 
+@available(iOS 16.0, *)
 private struct MultitaskAppSwitcherView: View {
     @EnvironmentObject private var dockManager: MultitaskDockManager
 
@@ -199,6 +215,7 @@ private struct MultitaskAppSwitcherView: View {
     }
 }
 
+@available(iOS 16.0, *)
 private struct MultitaskSwitcherCard: View {
     let app: DockAppModel
     @EnvironmentObject private var dockManager: MultitaskDockManager
@@ -308,6 +325,7 @@ private struct MultitaskSwitcherCard: View {
     }
 }
 
+@available(iOS 16.0, *)
 private struct SwitcherSnapshotView: UIViewRepresentable {
     let snapshot: UIView
 
