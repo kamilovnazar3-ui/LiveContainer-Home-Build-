@@ -256,9 +256,7 @@ replace_once(
             y: app.appUUID == dockManager.switcherForegroundAppUUID ? 16 : 7
         )
         .offset(y: verticalOffset)
-        .scaleEffect(isClosing ? 0.82 : (app.appUUID == dockManager.switcherForegroundAppUUID ? 1.10 : 0.86))
-        .offset(y: app.appUUID == dockManager.switcherForegroundAppUUID ? -18 : 0)
-        .zIndex(app.appUUID == dockManager.switcherForegroundAppUUID ? 20 : 0)""",
+        .scaleEffect(isClosing ? 0.82 : 1)""",
     "visually elevate the foreground app card"
 )
 
