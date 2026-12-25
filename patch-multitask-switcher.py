@@ -913,6 +913,11 @@ static NSString * const LCGuestSwitcherRequestNotification =
 @property(nonatomic) NSHashTable<UIWindow *> *installedWindows;
 + (instancetype)shared;
 - (void)start;
+- (void)installInWindow:(UIWindow *)window;
+@end
+
+@interface UIWindow (LCGuestTripleTapRelay)
+- (void)lc_guest_makeKeyAndVisible;
 @end
 
 @implementation LCGuestTripleTapRelay
@@ -935,25 +940,37 @@ static NSString * const LCGuestSwitcherRequestNotification =
 }
 
 - (void)start {
-    // The guest runs as an App Extension, where UIApplication.sharedApplication
-    // is unavailable. The relay starts before appMain, so observe UIWindow
-    // visibility and attach directly to each guest window as it is created.
+    // LiveProcess is an App Extension: never use UIApplication.sharedApplication.
+    // The guest executable is loaded after this method, so hook both the UIKit
+    // visibility notification and UIWindow's makeKeyAndVisible entry point.
+    static dispatch_once_t hookOnce;
+    dispatch_once(&hookOnce, ^{
+        Method original = class_getInstanceMethod(UIWindow.class, @selector(makeKeyAndVisible));
+        Method hooked = class_getInstanceMethod(UIWindow.class, @selector(lc_guest_makeKeyAndVisible));
+        if (original && hooked) method_exchangeImplementations(original, hooked);
+    });
+
     [NSNotificationCenter.defaultCenter
         addObserver:self
            selector:@selector(windowBecameVisible:)
                name:UIWindowDidBecomeVisibleNotification
              object:nil];
+    NSLog(@"[LCTripleTap] guest relay started pid=%d", getpid());
 }
 
 - (void)windowBecameVisible:(NSNotification *)notification {
     if ([notification.object isKindOfClass:UIWindow.class]) {
-        [self installInWindow:(UIWindow *)notification.object];
+        UIWindow *window = (UIWindow *)notification.object;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self installInWindow:window];
+        });
     }
 }
 
 - (void)installInWindow:(UIWindow *)window {
     if (!window || [self.installedWindows containsObject:window]) return;
     [self.installedWindows addObject:window];
+    NSLog(@"[LCTripleTap] installed on guest window=%p hidden=%d", window, window.hidden);
 
     UITapGestureRecognizer *gesture =
         [[UITapGestureRecognizer alloc] initWithTarget:self
@@ -970,6 +987,7 @@ static NSString * const LCGuestSwitcherRequestNotification =
 
 - (void)threeFingerTap:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateRecognized) return;
+    NSLog(@"[LCTripleTap] three-finger gesture recognized pid=%d", getpid());
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
         (__bridge CFStringRef)LCGuestSwitcherRequestNotification,
@@ -981,6 +999,13 @@ static NSString * const LCGuestSwitcherRequestNotification =
     return YES;
 }
 
+@end
+
+@implementation UIWindow (LCGuestTripleTapRelay)
+- (void)lc_guest_makeKeyAndVisible {
+    [self lc_guest_makeKeyAndVisible];
+    [[LCGuestTripleTapRelay shared] installInWindow:self];
+}
 @end
 '''
 
@@ -1029,9 +1054,13 @@ replace_once(
                 CFNotificationCenterGetDarwinNotifyCenter(),
                 Unmanaged.passUnretained(self).toOpaque(),
                 { _, _, _, _, _ in
+                    NSLog("[LCTripleTap] host received guest switcher request")
                     DispatchQueue.main.async {
                         let manager = MultitaskDockManager.shared
-                        guard !manager.apps.isEmpty else { return }
+                        guard !manager.apps.isEmpty else {
+                            NSLog("[LCTripleTap] host ignored request: no running apps")
+                            return
+                        }
                         manager.showAppSwitcher()
                     }
                 },
