@@ -385,8 +385,14 @@ private struct MultitaskAppSwitcherView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.62)
-                .ignoresSafeArea()
+            Button {
+                dockManager.dismissAppSwitcher()
+            } label: {
+                Color.black.opacity(0.62)
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+            }
+            .buttonStyle(.plain)
 
             VStack(spacing: 18) {
                 HStack {
@@ -394,15 +400,6 @@ private struct MultitaskAppSwitcherView: View {
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(.white)
                     Spacer()
-                    Button {
-                        dockManager.dismissAppSwitcher()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .background(.white.opacity(0.16), in: Circle())
-                    }
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 12)
@@ -424,7 +421,7 @@ private struct MultitaskAppSwitcherView: View {
                     }
                 }
 
-                Text("Swipe up to close an app · Tap a card to return")
+                Text("Swipe up on a card to close · Tap empty space to cancel")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.72))
                     .padding(.bottom, 14)
@@ -444,39 +441,26 @@ private struct MultitaskSwitcherCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if let preview = dockManager.switcherPreviews[app.appUUID] {
-                        SwitcherSnapshotView(snapshot: preview)
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 18)
-                                .fill(Color(uiColor: .secondarySystemBackground))
-                            Image(systemName: "app.fill")
-                                .font(.system(size: 54))
-                                .foregroundStyle(.secondary)
-                        }
+            Group {
+                if let preview = dockManager.switcherPreviews[app.appUUID] {
+                    SwitcherSnapshotView(snapshot: preview)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(Color(uiColor: .secondarySystemBackground))
+                        Image(systemName: "app.fill")
+                            .font(.system(size: 54))
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .frame(height: 340)
-                .frame(maxWidth: .infinity)
-                .clipped()
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    guard !isClosing else { return }
-                    dockManager.switchToAppFromSwitcher(app.appUUID)
-                }
-
-                Button {
-                    closeApp()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 27))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .black.opacity(0.48))
-                        .padding(10)
-                }
-                .accessibilityLabel("Close app")
+            }
+            .frame(height: 340)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard !isClosing else { return }
+                dockManager.switchToAppFromSwitcher(app.appUUID)
             }
 
             HStack(spacing: 10) {
@@ -514,9 +498,23 @@ private struct MultitaskSwitcherCard: View {
         .scaleEffect(isClosing ? 0.82 : 1)
         .opacity(isClosing ? 0 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 22))
-        // Do not attach a per-card DragGesture here: it competes with the
-        // parent horizontal ScrollView and prevents cards from being swiped left/right.
-        // Closing remains available through the explicit close control on each card.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12)
+                .onChanged { value in
+                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                    verticalOffset = min(0, value.translation.height)
+                }
+                .onEnded { value in
+                    let isVerticalSwipe = abs(value.translation.height) > abs(value.translation.width)
+                    if isVerticalSwipe && value.translation.height < -90 {
+                        closeApp()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            verticalOffset = 0
+                        }
+                    }
+                }
+        )
     }
 
     private func closeApp() {
@@ -609,7 +607,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
 
     private let controlSize: CGFloat = 36
     private let fadeDelay: TimeInterval = 4
-    private let fadedAlpha: CGFloat = 0.07
+    private let fadedAlpha: CGFloat = 0.12
     private let positionKey = "LCFloatingAssistiveTouchCenter"
 
     func start() {
@@ -828,13 +826,23 @@ private final class AssistiveTouchDotView: UIView {
         isAccessibilityElement = true
         accessibilityLabel = "Multitasking"
         accessibilityTraits = .button
+        backgroundColor = .clear
+        isOpaque = false
+        layer.cornerRadius = frame.width / 2
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.28
         layer.shadowRadius = 4
         layer.shadowOffset = CGSize(width: 0, height: 1)
+        layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.width / 2
+        layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
+    }
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
