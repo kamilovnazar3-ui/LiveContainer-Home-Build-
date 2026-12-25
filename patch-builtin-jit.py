@@ -77,6 +77,25 @@ replace_once(
     "adapt setup instructions for LiveContainer guest windows"
 )
 
+replace_once(
+    setup_view,
+    'Text("Enable Developer Mode in iPhone Settings. Connect LocalDevVPN and Wi-Fi before using Launch with JIT. The first launch may download a developer disk image.")',
+    'Text("Enable Developer Mode, connect LocalDevVPN and Wi-Fi, and allow Local Network access for LiveContainer when prompted. StikJIT discovers the Remote Pairing service automatically. The first launch may download a developer disk image.")',
+    "explain Bonjour discovery and Local Network permission"
+)
+replace_once(
+    setup_view,
+    'TextField("Remote pairing port", text: $remotePairPort)',
+    'TextField("Fallback RemotePairing port", text: $remotePairPort)',
+    "clarify that the configured port is the discovery fallback"
+)
+replace_once(
+    setup_view,
+    'Text("Copy the Device IP/Endpoint and RemotePair Port from your working SideStore connection. This does not change VPN settings.").font(.footnote).foregroundStyle(.secondary)',
+    'Text("The helper first discovers the Remote Pairing port through Bonjour. These values are used as fallback when discovery is unavailable; copy them from your working SideStore connection. This does not change VPN settings.").font(.footnote).foregroundStyle(.secondary)',
+    "document automatic RemotePairing discovery and fallback settings"
+)
+
 worker = root / "ShareExtension/StrataJITWorker.swift"
 replace_once(
     worker,
