@@ -520,7 +520,7 @@ new_remove = """    @objc public func removeRunningApp(_ appUUID: String) {
         }
     }
 """
-replace_once(dock, old_remove, new_remove, "generation-safe guest termination lifecycle")
+replace_once(old_remove, new_remove, "generation-safe guest termination lifecycle")
 
 # A nil-view registration starts a fresh guest launch. Do not retain an older
 # window while the new DecoratedAppSceneViewController is being constructed.
@@ -551,15 +551,16 @@ new_registration = """                let existing = self.apps[index]
                     view: view
                 )
 """
-replace_once(dock, old_registration, new_registration, "avoid stale window reuse during relaunch")
+replace_once(old_registration, new_registration, "avoid stale window reuse during relaunch")
 
 decorated = root / "LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m"
-replace_once(
-    decorated,
-    "[dock removeRunningApp:self.dataUUID];",
-    "[dock removeRunningApp:self.dataUUID ifMatchingView:self.view];",
-    "remove only the guest window that actually terminated"
-)
+decorated_source = decorated.read_text()
+old_remove_call = "[dock removeRunningApp:self.dataUUID];"
+new_remove_call = "[dock removeRunningApp:self.dataUUID ifMatchingView:self.view];"
+if decorated_source.count(old_remove_call) != 1:
+    raise SystemExit("expected exactly one guest termination callback to update")
+decorated.write_text(decorated_source.replace(old_remove_call, new_remove_call, 1))
+print("Patched remove only the guest window that actually terminated")
 
 dock.write_text(source)
 print("Strata stacked deck, card gestures and process-close path installed.")
