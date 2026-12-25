@@ -935,41 +935,20 @@ static NSString * const LCGuestSwitcherRequestNotification =
 }
 
 - (void)start {
-    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center addObserver:self selector:@selector(windowBecameVisible:)
-                   name:UIWindowDidBecomeVisibleNotification object:nil];
-    [center addObserver:self selector:@selector(applicationDidBecomeActive:)
-                   name:UIApplicationDidBecomeActiveNotification object:nil];
-    // LivePlugInMain starts this relay immediately before invoking the guest
-    // executable's entry point. Do not touch UIApplication/windows yet: doing
-    // so here can instantiate UIApplication before UIApplicationMain. The
-    // observers above are already armed and will catch windows as they appear.
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [self installCurrentWindows];
-    });
-}
-
-- (void)installCurrentWindows {
-    UIApplication *application = UIApplication.sharedApplication;
-    for (UIWindow *window in application.windows) {
-        [self installInWindow:window];
-    }
-    for (UIScene *scene in application.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            [self installInWindow:window];
-        }
-    }
+    // The guest runs as an App Extension, where UIApplication.sharedApplication
+    // is unavailable. The relay starts before appMain, so observe UIWindow
+    // visibility and attach directly to each guest window as it is created.
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+           selector:@selector(windowBecameVisible:)
+               name:UIWindowDidBecomeVisibleNotification
+             object:nil];
 }
 
 - (void)windowBecameVisible:(NSNotification *)notification {
     if ([notification.object isKindOfClass:UIWindow.class]) {
         [self installInWindow:(UIWindow *)notification.object];
     }
-}
-
-- (void)applicationDidBecomeActive:(NSNotification *)notification {
-    [self installCurrentWindows];
 }
 
 - (void)installInWindow:(UIWindow *)window {
