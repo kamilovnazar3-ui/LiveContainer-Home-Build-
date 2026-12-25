@@ -43,35 +43,91 @@ replace_once(
             self.switcherPreviews = previews
             self.minimizeAllWindows()
 """,
-    """            // Capture the topmost visible app first; this is the card that opens in front.
-            self.switcherPreviousAppUUID = self.apps.reversed().first(where: { app in
+    """            // Determine the frontmost app from actual z-order, not registration order.
+            self.switcherForegroundAppUUID = self.windowHostingView.subviews.reversed().compactMap { topView in
+                self.apps.first(where: { $0.view === topView })
+            }.first(where: { app in
                 guard let view = app.view else { return false }
-                return view.window != nil && !view.isHidden && view.alpha > 0.1
+                return !view.isHidden && view.alpha > 0.1
             })?.appUUID
-            self.switcherForegroundAppUUID = self.switcherPreviousAppUUID
+            self.switcherPreviousAppUUID = self.switcherForegroundAppUUID
 
-            // Render immutable bitmaps while each app scene is still visible. A snapshotView
-            // is only a live UIKit proxy and can turn black once its source scene is minimized.
-            var previews: [String: UIImage] = [:]
+            // Refresh only visible app surfaces. Hidden apps retain their last valid frame.
             for app in self.apps {
-                guard let appView = app.view else { continue }
-                let captureView = appView
-                guard captureView.bounds.width > 1, captureView.bounds.height > 1 else { continue }
-                let format = UIGraphicsImageRendererFormat()
-                format.scale = UIScreen.main.scale
-                format.opaque = true
-                let renderer = UIGraphicsImageRenderer(bounds: captureView.bounds, format: format)
-                let image = renderer.image { context in
-                    if !captureView.drawHierarchy(in: captureView.bounds, afterScreenUpdates: true) {
-                        captureView.layer.render(in: context.cgContext)
-                    }
-                }
-                previews[app.appUUID] = image
+                guard let appView = app.view, !appView.isHidden, appView.alpha > 0.1 else { continue }
+                self.captureSwitcherPreview(for: app)
             }
-            self.switcherPreviews = previews
             self.minimizeAllWindows()
 """,
     "capture real app frames before minimizing scenes"
+)
+
+replace_once(
+    dock,
+    """    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
+        DispatchQueue.main.async {
+            self.apps.forEach { app in
+                if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
+                   vc != except {
+                    app.view?.layer.removeAllAnimations()
+                    vc.minimizeWindow()
+                }
+            }
+        }
+    }
+""",
+    """    private func captureSwitcherPreview(for app: DockAppModel) {
+        guard let appView = app.view else { return }
+        let contentView = appView.subviews.first ?? appView
+        guard contentView.bounds.width > 1, contentView.bounds.height > 1 else { return }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = UIScreen.main.scale
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(bounds: contentView.bounds, format: format)
+        let image = renderer.image { context in
+            if !contentView.drawHierarchy(in: contentView.bounds, afterScreenUpdates: true) {
+                contentView.layer.render(in: context.cgContext)
+            }
+        }
+        self.switcherPreviews[app.appUUID] = image
+    }
+
+    @objc public func minimizeAllWindows(except: DecoratedAppSceneViewController? = nil) {
+        DispatchQueue.main.async {
+            self.apps.forEach { app in
+                if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
+                   vc != except {
+                    self.captureSwitcherPreview(for: app)
+                    app.view?.layer.removeAllAnimations()
+                    vc.minimizeWindow()
+                }
+            }
+        }
+    }
+""",
+    "cache app frame before minimization"
+)
+
+replace_once(
+    dock,
+    """                Color.black.opacity(isPresented ? 0.64 : 0)""",
+    """                Color.black.opacity(isPresented ? 0.97 : 0)""",
+    "make switcher backdrop near-black"
+)
+
+replace_once(
+    dock,
+    """        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 30))""",
+    """        .background(Color.black.opacity(0.99))
+        .overlay {
+            RoundedRectangle(cornerRadius: 30)
+                .fill(.ultraThinMaterial)
+                .environment(\\.colorScheme, .dark)
+                .opacity(0.08)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 30))""",
+    "make card surface near-black while retaining subtle glass"
 )
 
 replace_once(
@@ -92,6 +148,7 @@ replace_once(
     """                            HStack(spacing: 14) {
                                 ForEach(Array(dockManager.apps.reversed())) { app in
                                     MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
+                                        .zIndex(app.appUUID == dockManager.switcherForegroundAppUUID ? 20 : 0)
                                         .id(app.appUUID)
                                 }
                             }
@@ -153,7 +210,9 @@ replace_once(
             y: app.appUUID == dockManager.switcherForegroundAppUUID ? 16 : 7
         )
         .offset(y: verticalOffset)
-        .scaleEffect(isClosing ? 0.82 : (app.appUUID == dockManager.switcherForegroundAppUUID ? 1.035 : 0.94))""",
+        .scaleEffect(isClosing ? 0.82 : (app.appUUID == dockManager.switcherForegroundAppUUID ? 1.10 : 0.86))
+        .offset(y: app.appUUID == dockManager.switcherForegroundAppUUID ? -18 : 0)
+        .zIndex(app.appUUID == dockManager.switcherForegroundAppUUID ? 20 : 0)""",
     "visually elevate the foreground app card"
 )
 
