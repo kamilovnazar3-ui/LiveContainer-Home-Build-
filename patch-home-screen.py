@@ -398,7 +398,19 @@ enum LCCustomAppIconStore {
         return UIImage(data: data)
     }
 
-    static func save(_ data: Data, for appInfo: LCAppInfo) {
+    static func save(_ image: UIImage, for appInfo: LCAppInfo) {
+        let target = CGSize(width: 256, height: 256)
+        let scale = max(target.width / image.size.width, target.height / image.size.height)
+        let scaledSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let drawRect = CGRect(
+            x: (target.width - scaledSize.width) / 2,
+            y: (target.height - scaledSize.height) / 2,
+            width: scaledSize.width,
+            height: scaledSize.height
+        )
+        let renderer = UIGraphicsImageRenderer(size: target)
+        let resized = renderer.image { _ in image.draw(in: drawRect) }
+        guard let data = resized.pngData() else { return }
         LCUtils.appGroupUserDefault.set(data, forKey: key(for: appInfo))
     }
 
@@ -474,7 +486,7 @@ replace_once(
         provider.loadObject(ofClass: UIImage.self) { [weak self] object, error in
             guard let image = object as? UIImage, let data = image.pngData() else { return }
             DispatchQueue.main.async {
-                LCCustomAppIconStore.save(data, for: appInfo)
+                LCCustomAppIconStore.save(image, for: appInfo)
                 self?.refreshView()
                 NotificationCenter.default.post(name: Notification.Name("LCCustomAppIconDidChange"), object: nil)
             }
