@@ -135,7 +135,7 @@ replace_once(
     'remove the sort toolbar button now that apps are reordered by drag-and-drop'
 )
 
-const settings = root / 'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift'
+settings = root / 'LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift'
 replace_once(
     settings,
     '            Form {',
