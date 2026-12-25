@@ -905,6 +905,7 @@ if "LCGuestTripleTapRelay" in live_source:
 
 guest_relay = r'''
 #import <CoreFoundation/CoreFoundation.h>
+#import <objc/runtime.h>
 
 static NSString * const LCGuestSwitcherRequestNotification =
     @"com.kamilovnazar3.livecontainer.switcher.request";
