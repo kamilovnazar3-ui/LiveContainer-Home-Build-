@@ -432,18 +432,7 @@ replace_once(
     '#import "utils.h"\n#import "LivePlugInSupport/LivePlugInServer.h"\n',
     "bootstrap donor manager import"
 )
-replace_once(
-    lcbootstrap,
-    '''    if ([guestAppInfo[@"helperProcessesSupport"] boolValue]) {
-        NSExtensionGuestHooksInit(appBundle.bundleURL, [NSURL fileURLWithPath:newHomePath isDirectory:YES]);
-    }
-''',
-    '''    if ([guestAppInfo[@"helperProcessesSupport"] boolValue]) {
-        NSExtensionGuestHooksInit(appBundle.bundleURL, [NSURL fileURLWithPath:newHomePath isDirectory:YES]);
-    }
-    if (!isLiveProcess && !isSideStore && ![guestAppInfo[@"is32bit"] boolValue]) {
-        [LCLivePlugIn startMemoryDonorForGuestProcess];
-    }
-''',
-    "start donor for each 64-bit guest app"
-)
+# SAFETY: Do not start the experimental memory donor automatically during guest
+# bootstrap. The PKHost launch and cross-process Mach mapping path is disabled
+# until it can be validated independently; normal guest launch remains untouched.
+print("Memory donor automatic launch disabled for runtime stability.")
