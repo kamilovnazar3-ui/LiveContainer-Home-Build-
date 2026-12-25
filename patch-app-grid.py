@@ -64,7 +64,7 @@ replace_once(
                         ForEach(0..<homePageCount, id: \.self) { pageIndex in
                             let pageApps = Array(filteredApps.dropFirst(pageIndex * 24).prefix(24))
                             VStack(spacing: 0) {
-                            LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 8) {
+                            LazyVGrid(columns: appGridColumns, alignment: .leading, spacing: 8) {
                                 ForEach(pageApps, id: \.self) { app in
                                     LCAppBanner(appModel: app, delegate: self)
                                         .onDrag {
@@ -86,9 +86,15 @@ replace_once(
                             }
                             .padding(.horizontal, 5)
                             .padding(.top, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Spacer(minLength: 0)
                             if pageIndex == homePageCount - 1 {
                                 Button {
+                                    let nextPage = savedHomePageCount
                                     savedHomePageCount += 1
+                                    withAnimation(.easeInOut(duration: 0.22)) {
+                                        homePage = nextPage
+                                    }
                                 } label: {
                                     HStack(spacing: 7) {
                                         Image(systemName: "plus")
@@ -104,15 +110,41 @@ replace_once(
                                 .buttonStyle(.plain)
                             }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .tag(pageIndex)
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: homePageCount > 1 ? .always : .never))
+                    .frame(maxWidth: .infinity)
                     .frame(height: 660)
                     .onChange(of: filteredApps) { _ in homePage = 0 }
                     .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
                 }''',
     'main apps grid'
+)
+
+replace_once(
+    app_list,
+    r'''                    let appCount = sharedModel.isHiddenAppUnlocked ? filteredApps.count + filteredHiddenApps.count : filteredApps.count
+                    Text(appCount > 0 || searchContext.debouncedQuery != "" ? "lc.appList.appCounter %lld".localizeWithFormat(appCount) : (sharedModel.multiLCStatus == 2 ? "lc.appList.convertToSharedToShowInLC2".loc : "lc.appList.installTip".loc))
+                        .padding(.horizontal)
+                        .foregroundStyle(.gray)
+                        .animation(searchContext.isTyping ? nil : .easeInOut, value: appCount)
+                        .onTapGesture(count: 3) {
+                            Task { await authenticateUser() }
+                        }''',
+    '',
+    'remove the app-count footer while retaining hidden-app unlock gesture on its container'
+)
+
+replace_once(
+    app_list,
+    r'''                }.animation(searchContext.isTyping ? nil : .easeInOut, value: LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding"))''',
+    r'''                }
+                .animation(searchContext.isTyping ? nil : .easeInOut, value: LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding"))
+                .onTapGesture(count: 3) {
+                    Task { await authenticateUser() }
+                }'''
 )
 
 replace_once(
