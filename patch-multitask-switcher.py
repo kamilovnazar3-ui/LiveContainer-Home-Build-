@@ -723,7 +723,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
         }
         let values = saved.split(separator: ",").compactMap { Double($0) }
         guard values.count == 2 else {
-            return CGPoint(x: bounds.maxX - 30, y: bounds.midY)
+            return CGPoint(x: bounds.maxX - 42, y: bounds.midY)
         }
         return CGPoint(x: values[0], y: values[1])
     }
