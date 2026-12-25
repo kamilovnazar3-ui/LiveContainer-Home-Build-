@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+if len(sys.argv) != 2:
+    raise SystemExit("usage: embed-jit-helper.py <LiveContainer IPA>")
+
+ipa = Path(sys.argv[1]).resolve()
+if not ipa.is_file():
+    raise SystemExit(f"IPA not found: {ipa}")
+
+with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
+    root = Path(temp_name)
+    with zipfile.ZipFile(ipa) as archive:
+        bad = archive.testzip()
+        if bad:
+            raise SystemExit(f"Input IPA CRC failure: {bad}")
+        archive.extractall(root)
+
+    app_candidates = list((root / "Payload").glob("*.app"))
+    if len(app_candidates) != 1:
+        raise SystemExit(f"Expected one app under Payload, found {len(app_candidates)}")
+    app = app_candidates[0]
+    plugins = app / "PlugIns"
+    share = plugins / "ShareExtension.appex"
+    helper = plugins / "JITHelper.appex"
+    if not (share / "Info.plist").is_file():
+        raise SystemExit("ShareExtension.appex is missing; the archive must keep app extensions.")
+    if helper.exists():
+        shutil.rmtree(helper)
+    shutil.copytree(share, helper)
+
+    main_info_path = app / "Info.plist"
+    helper_info_path = helper / "Info.plist"
+    with main_info_path.open("rb") as stream:
+        main_info = plistlib.load(stream)
+    with helper_info_path.open("rb") as stream:
+        helper_info = plistlib.load(stream)
+
+    main_bundle_id = main_info.get("CFBundleIdentifier")
+    if not main_bundle_id:
+        raise SystemExit("Main app bundle identifier is missing.")
+    helper_info["CFBundleIdentifier"] = main_bundle_id + ".JITHelper"
+    helper_info["CFBundleName"] = "JITHelper"
+    helper_info["CFBundleDisplayName"] = "Built-in JIT Helper"
+    helper_info["NSExtension"] = {
+        "NSExtensionPointIdentifier": "com.apple.ar.viewer",
+        "NSExtensionPrincipalClass": "StrataJITRequestHandler",
+        "NSExtensionAttributes": {
+            "NSExtensionActivationRule": "FALSEPREDICATE"
+        },
+        "NSExtensionContextClass": "NSExtensionContext",
+        "NSExtensionContextHostClass": "NSExtensionContext",
+    }
+    helper_info["NSLocalNetworkUsageDescription"] = (
+        "Connect to the local development tunnel to prepare and enable JIT."
+    )
+    helper_info["NSBonjourServices"] = helper_info.get("NSBonjourServices", [])
+
+    # The package is unsigned for SideStore. Discard any inherited signature because
+    # the cloned extension has a new identifier and a different NSExtension role.
+    signature = helper / "_CodeSignature"
+    if signature.exists():
+        shutil.rmtree(signature)
+    code_resources = helper / "CodeResources"
+    if code_resources.exists():
+        code_resources.unlink()
+
+    with helper_info_path.open("wb") as stream:
+        plistlib.dump(helper_info, stream, fmt=plistlib.FMT_XML, sort_keys=False)
+
+    output = ipa.with_name(ipa.stem + "-JITHelper" + ipa.suffix)
+    if output.exists():
+        output.unlink()
+    files = [child.name for child in root.iterdir()]
+    subprocess.run(
+        ["/usr/bin/zip", "-qry", str(output), *files],
+        cwd=root,
+        check=True,
+    )
+
+    with zipfile.ZipFile(output) as archive:
+        bad = archive.testzip()
+        if bad:
+            raise SystemExit(f"Output IPA CRC failure: {bad}")
+        names = set(archive.namelist())
+        required = {
+            f"Payload/{app.name}/PlugIns/JITHelper.appex/Info.plist",
+            f"Payload/{app.name}/PlugIns/JITHelper.appex/ShareExtension",
+        }
+        missing = sorted(required - names)
+        if missing:
+            raise SystemExit("Built-in JIT helper payload is incomplete:\n" + "\n".join(missing))
+        info = plistlib.loads(archive.read(f"Payload/{app.name}/PlugIns/JITHelper.appex/Info.plist"))
+        extension = info.get("NSExtension", {})
+        if info.get("CFBundleIdentifier") != main_bundle_id + ".JITHelper":
+            raise SystemExit("JIT helper bundle identifier verification failed.")
+        if extension.get("NSExtensionPrincipalClass") != "StrataJITRequestHandler":
+            raise SystemExit("JIT helper principal class verification failed.")
+
+    shutil.move(str(output), str(ipa))
+    print(f"PASS: embedded Built-in JIT helper at PlugIns/JITHelper.appex ({ipa.stat().st_size:,} bytes).")
