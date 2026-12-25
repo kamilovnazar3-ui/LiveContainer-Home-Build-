@@ -133,8 +133,7 @@ workflows:
             'ShareExtension/StrataJITScriptSafety.swift' \
             'Vendor/StikJIT/LICENSE' \
             'Vendor/StikJIT/UPSTREAM.txt' \
-            'Vendor/StikJIT/LICENSE' \
-            'Vendor/StikJIT/UPSTREAM.txt' \
+            'LiveContainer.xcodeproj/project.pbxproj' \
             'xcconfigs/ShareExtension.xcconfig' \
             'LiveContainer/LCBootstrap.m' | sort)"
           ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | sort)"
@@ -161,7 +160,6 @@ workflows:
             -sdk iphoneos \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             SWIFT_VERSION=5.0 \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$OUTPUT_DIR/build-xcodebuild.log" | xcbeautify
 
