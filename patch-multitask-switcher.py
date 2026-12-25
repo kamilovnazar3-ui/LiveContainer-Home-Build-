@@ -56,7 +56,7 @@ replace_once(
         guard isDockEnabled(), !apps.isEmpty else { return }
 
         DispatchQueue.main.async {
-            guard let window = FloatingAssistiveTouchController.shared.overlayWindow else { return }
+            guard let window = EdgeMultitaskHandleController.shared.overlayWindow else { return }
 
             // Capture previews before minimizing; minimized remote views may no longer render.
             var previews: [String: UIView] = [:]
@@ -382,248 +382,7 @@ decorated.write_text(decorated_source)
 
 dock.write_text(dock.read_text() + r'''
 
-// MARK: - In-container iOS-style app switcher
-
-@available(iOS 16.0, *)
-private struct MultitaskAppSwitcherView: View {
-    @EnvironmentObject private var dockManager: MultitaskDockManager
-    @State private var isPresented = false
-
-    private var cardWidth: CGFloat { min(UIScreen.main.bounds.width * 0.80, 344) }
-    private var cardHeight: CGFloat { min(UIScreen.main.bounds.height * 0.70, 660) }
-
-    var body: some View {
-        ZStack {
-            Button {
-                dockManager.dismissAppSwitcherToAppMenu()
-            } label: {
-                Color.black.opacity(isPresented ? 0.64 : 0)
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-            }
-            .buttonStyle(.plain)
-
-            VStack(spacing: 16) {
-                HStack {
-                    Text("Recent Apps")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(.white)
-                    Spacer()
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 12)
-
-                if dockManager.apps.isEmpty {
-                    Spacer()
-                    Text("No running apps")
-                        .foregroundStyle(.white.opacity(0.8))
-                    Spacer()
-                } else {
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
-                                ForEach(Array(dockManager.apps.reversed())) { app in
-                                    MultitaskSwitcherCard(app: app, cardWidth: cardWidth, cardHeight: cardHeight)
-                                        .id(app.appUUID)
-                                }
-                            }
-                            .padding(.horizontal, max(16, (UIScreen.main.bounds.width - cardWidth) / 2))
-                            .padding(.vertical, 18)
-                        }
-                        .onAppear {
-                            if let firstApp = dockManager.apps.reversed().first {
-                                proxy.scrollTo(firstApp.appUUID, anchor: .center)
-                            }
-                            withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
-                                isPresented = true
-                            }
-                        }
-                    }
-                }
-
-                Text("Swipe up on a card to close · Tap empty space to cancel")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .padding(.bottom, 14)
-            }
-            .padding(.top, 8)
-            .offset(y: isPresented ? 0 : 24)
-            .opacity(isPresented ? 1 : 0)
-        }
-        .ignoresSafeArea()
-    }
-}
-
-@available(iOS 16.0, *)
-private struct MultitaskSwitcherCard: View {
-    let app: DockAppModel
-    let cardWidth: CGFloat
-    let cardHeight: CGFloat
-    @EnvironmentObject private var dockManager: MultitaskDockManager
-    @State private var verticalOffset: CGFloat = 0
-    @State private var isClosing = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Group {
-                if let preview = dockManager.switcherPreviews[app.appUUID] {
-                    SwitcherSnapshotView(snapshot: preview)
-                } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 18)
-                            .fill(Color.white.opacity(0.08))
-                        VStack(spacing: 12) {
-                            if let icon = app.appInfo?.iconIsDarkIcon(false) {
-                                Image(uiImage: icon)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 64, height: 64)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                            } else {
-                                Image(systemName: "app.fill")
-                                    .font(.system(size: 48))
-                                    .foregroundStyle(.white.opacity(0.55))
-                            }
-                            Text(app.appName)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.75))
-                                .lineLimit(1)
-                        }
-                    }
-                }
-            }
-            .frame(height: cardHeight - 70)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard !isClosing else { return }
-                dockManager.switchToAppFromSwitcher(app.appUUID)
-            }
-
-            HStack(spacing: 10) {
-                if let icon = app.appInfo?.iconIsDarkIcon(false) {
-                    Image(uiImage: icon)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                } else {
-                    Image(systemName: "app.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.secondary)
-                }
-
-                Text(app.appName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 58)
-            .background(.regularMaterial)
-        }
-        .frame(width: cardWidth, height: cardHeight)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 30))
-        .overlay(
-            RoundedRectangle(cornerRadius: 30)
-                .stroke(.white.opacity(0.20), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 9)
-        .offset(y: verticalOffset)
-        .scaleEffect(isClosing ? 0.82 : 1)
-        .opacity(isClosing ? 0 : 1)
-        .contentShape(RoundedRectangle(cornerRadius: 30))
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 24)
-                .onChanged { value in
-                    guard abs(value.translation.height) > abs(value.translation.width) * 1.15 else { return }
-                    verticalOffset = min(0, value.translation.height)
-                }
-                .onEnded { value in
-                    let isVerticalSwipe = abs(value.translation.height) > abs(value.translation.width) * 1.15
-                    if isVerticalSwipe && value.translation.height < -90 {
-                        closeApp()
-                    } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            verticalOffset = 0
-                        }
-                    }
-                }
-        )
-    }
-
-    private func closeApp() {
-        guard !isClosing else { return }
-        withAnimation(.easeIn(duration: 0.2)) {
-            isClosing = true
-            verticalOffset = -460
-        }
-        let uuid = app.appUUID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            dockManager.closeAppFromSwitcher(uuid)
-        }
-    }
-}
-
-@available(iOS 16.0, *)
-private struct SwitcherSnapshotView: UIViewRepresentable {
-    let snapshot: UIView
-
-    func makeUIView(context: Context) -> UIView {
-        let container = UIView()
-        container.backgroundColor = .secondarySystemBackground
-        snapshot.frame = container.bounds
-        snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.addSubview(snapshot)
-        return container
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        if snapshot.superview !== uiView {
-            snapshot.removeFromSuperview()
-            snapshot.frame = uiView.bounds
-            snapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            uiView.addSubview(snapshot)
-        }
-    }
-}
-''')
-print("Added the in-container app switcher UI to MultitaskDockView.swift.")
-
-
-replace_once(
-    """        setupDockView()
-        NotificationCenter.default.addObserver(
-""",
-    """        setupDockView()
-        FloatingAssistiveTouchController.shared.start()
-        NotificationCenter.default.addObserver(
-""",
-    "start scene-aware floating AssistiveTouch overlay"
-)
-
-replace_once(
-    """            if self.apps.count == 1 {
-                self.showDock()
-            } else if self.isVisible {
-                self.updateDockFrame()
-            }
-""",
-    """            if self.apps.count == 1 {
-                FloatingAssistiveTouchController.shared.show()
-            } else if self.isVisible {
-                self.updateDockFrame()
-            }
-""",
-    "use floating control instead of opening the side dock"
-)
-
-dock.write_text(dock.read_text() + r'''
-
-// MARK: - Scene-aware pass-through AssistiveTouch overlay
+// MARK: - Persistent right-edge multitasking handle
 
 final class MultitaskPassThroughWindow: UIWindow {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -634,16 +393,16 @@ final class MultitaskPassThroughWindow: UIWindow {
 }
 
 @available(iOS 16.0, *)
-final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDelegate {
-    static let shared = FloatingAssistiveTouchController()
+final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate {
+    static let shared = EdgeMultitaskHandleController()
 
     private(set) var overlayWindow: MultitaskPassThroughWindow?
     private weak var installedScene: UIWindowScene?
-    private var control: AssistiveTouchDotView?
+    private var handle: EdgeMultitaskHandleView?
     private var isObservingLifecycle = false
 
-    private let controlSize: CGFloat = 36
-    private let positionKey = "LCFloatingAssistiveTouchCenter"
+    private let hitWidth: CGFloat = 28
+    private let hitHeight: CGFloat = 104
 
     func start() {
         if !isObservingLifecycle {
@@ -686,8 +445,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
 
     @objc private func deviceOrientationChanged(_ notification: Notification) {
         DispatchQueue.main.async {
-            guard let window = self.overlayWindow, let control = self.control else { return }
-            control.center = self.clamped(control.center, in: window.bounds)
+            self.positionHandle()
             self.bringToFront()
         }
     }
@@ -702,6 +460,7 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
             if self.installedScene === scene,
                let window = self.overlayWindow,
                !window.isHidden {
+                self.positionHandle()
                 self.bringToFront()
                 return
             }
@@ -720,110 +479,59 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
             self.installedScene = scene
             window.isHidden = false
 
-            let dot = self.control ?? AssistiveTouchDotView(
-                frame: CGRect(x: 0, y: 0, width: self.controlSize, height: self.controlSize)
+            let handle = self.handle ?? EdgeMultitaskHandleView(
+                frame: CGRect(x: 0, y: 0, width: self.hitWidth, height: self.hitHeight)
             )
-            self.configureGestures(on: dot)
-            let center = self.savedCenter(in: window.bounds)
-            dot.center = self.clamped(center, in: window.bounds)
-            dot.alpha = 1
-            root.view.addSubview(dot)
-            self.control = dot
+            self.configureGestures(on: handle)
+            root.view.addSubview(handle)
+            self.handle = handle
+            self.positionHandle()
             self.bringToFront()
         }
     }
 
-    private func configureGestures(on dot: AssistiveTouchDotView) {
-        guard dot.gestureRecognizers?.isEmpty ?? true else { return }
-
-        let single = UITapGestureRecognizer(target: self, action: #selector(singleTap))
-        single.numberOfTapsRequired = 1
-        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap))
-        double.numberOfTapsRequired = 2
-        single.require(toFail: double)
-
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
-        pan.delegate = self
-        dot.addGestureRecognizer(single)
-        dot.addGestureRecognizer(double)
-        dot.addGestureRecognizer(pan)
-    }
-
-    private func savedCenter(in bounds: CGRect) -> CGPoint {
-        guard let saved = LCUtils.appGroupUserDefault.string(forKey: positionKey) else {
-            return CGPoint(x: bounds.maxX - 42, y: bounds.midY)
-        }
-        let values = saved.split(separator: ",").compactMap { Double($0) }
-        guard values.count == 2 else {
-            return CGPoint(x: bounds.maxX - 42, y: bounds.midY)
-        }
-        return CGPoint(x: values[0], y: values[1])
-    }
-
-    private func clamped(_ point: CGPoint, in bounds: CGRect) -> CGPoint {
-        let half = controlSize / 2
-        return CGPoint(
-            x: min(max(point.x, bounds.minX + half), bounds.maxX - half),
-            y: min(max(point.y, bounds.minY + half), bounds.maxY - half)
+    private func positionHandle() {
+        guard let window = overlayWindow, let handle else { return }
+        handle.frame = CGRect(
+            x: window.bounds.maxX - hitWidth,
+            y: window.bounds.midY - hitHeight / 2,
+            width: hitWidth,
+            height: hitHeight
         )
+        handle.setNeedsDisplay()
+    }
+
+    private func configureGestures(on handle: EdgeMultitaskHandleView) {
+        guard handle.gestureRecognizers?.isEmpty ?? true else { return }
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(openSwitcher))
+        let swipe = UIPanGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
+        swipe.delegate = self
+        handle.addGestureRecognizer(tap)
+        handle.addGestureRecognizer(swipe)
     }
 
     private func bringToFront() {
-        guard let root = overlayWindow?.rootViewController?.view, let control else { return }
-        if control.superview !== root {
-            control.removeFromSuperview()
-            root.addSubview(control)
+        guard let root = overlayWindow?.rootViewController?.view, let handle else { return }
+        if handle.superview !== root {
+            handle.removeFromSuperview()
+            root.addSubview(handle)
         } else {
-            root.bringSubviewToFront(control)
+            root.bringSubviewToFront(handle)
         }
     }
 
-    func show() {
-        DispatchQueue.main.async {
-            self.installForActiveScene()
-            self.keepVisible()
-        }
-    }
-
-    private func keepVisible() {
-        control?.alpha = 1
-    }
-
-    @objc private func singleTap() {
-        keepVisible()
-        let manager = MultitaskDockManager.shared
-        guard let foreground = manager.apps.reversed().first(where: { app in
-            guard let view = app.view else { return false }
-            return view.window != nil && !view.isHidden && view.alpha > 0.1
-        }), let view = foreground.view,
-           let controller = view._viewDelegate() as? DecoratedAppSceneViewController else { return }
-        controller.minimizeWindow()
-    }
-
-    @objc private func doubleTap() {
-        keepVisible()
+    @objc private func openSwitcher() {
         MultitaskDockManager.shared.showAppSwitcher()
     }
 
-    @objc private func pan(_ gesture: UIPanGestureRecognizer) {
-        guard let window = overlayWindow, let control else { return }
-        switch gesture.state {
-        case .began:
-            control.alpha = 1
-        case .changed:
-            let delta = gesture.translation(in: window)
-            control.center = clamped(
-                CGPoint(x: control.center.x + delta.x, y: control.center.y + delta.y),
-                in: window.bounds
-            )
-            gesture.setTranslation(.zero, in: window)
-        case .ended, .cancelled, .failed:
-            let center = clamped(control.center, in: window.bounds)
-            control.center = center
-            LCUtils.appGroupUserDefault.set("\(center.x),\(center.y)", forKey: positionKey)
-            control.alpha = 1
-        default:
-            break
+    @objc private func handleSwipe(_ gesture: UIPanGestureRecognizer) {
+        guard let window = overlayWindow else { return }
+        let translation = gesture.translation(in: window)
+        if gesture.state == .ended {
+            if translation.x < -12 {
+                openSwitcher()
+            }
         }
     }
 
@@ -839,39 +547,32 @@ final class FloatingAssistiveTouchController: NSObject, UIGestureRecognizerDeleg
     }
 }
 
-private final class AssistiveTouchDotView: UIView {
+private final class EdgeMultitaskHandleView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = true
         isAccessibilityElement = true
-        accessibilityLabel = "Multitasking"
+        accessibilityLabel = "Open multitasking"
         accessibilityTraits = .button
         backgroundColor = .clear
         isOpaque = false
-        layer.cornerRadius = frame.width / 2
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.28
-        layer.shadowRadius = 4
-        layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
+        contentMode = .redraw
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        layer.cornerRadius = bounds.width / 2
-        layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
-    }
-
     override func draw(_ rect: CGRect) {
-        guard let context = UIGraphicsGetCurrentContext() else { return }
-        let outer = rect.insetBy(dx: 1, dy: 1)
-        context.setFillColor(UIColor.black.withAlphaComponent(0.62).cgColor)
-        context.fillEllipse(in: outer)
-        context.setStrokeColor(UIColor.white.withAlphaComponent(0.72).cgColor)
-        context.setLineWidth(1.1)
-        context.strokeEllipse(in: outer.insetBy(dx: 1.5, dy: 1.5))
+        let width: CGFloat = 4
+        let height: CGFloat = 58
+        let capsule = CGRect(
+            x: rect.maxX - width - 2,
+            y: rect.midY - height / 2,
+            width: width,
+            height: height
+        )
+        let path = UIBezierPath(roundedRect: capsule, cornerRadius: width / 2)
+        UIColor.white.withAlphaComponent(0.78).setFill()
+        path.fill()
     }
 }
 ''')
