@@ -224,6 +224,11 @@ private struct MultitaskSwitcherCard: View {
                 .frame(height: 340)
                 .frame(maxWidth: .infinity)
                 .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard !isClosing else { return }
+                    dockManager.switchToAppFromSwitcher(app.appUUID)
+                }
 
                 Button {
                     closeApp()
@@ -272,10 +277,6 @@ private struct MultitaskSwitcherCard: View {
         .scaleEffect(isClosing ? 0.82 : 1)
         .opacity(isClosing ? 0 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 22))
-        .onTapGesture {
-            guard !isClosing else { return }
-            dockManager.switchToAppFromSwitcher(app.appUUID)
-        }
         .simultaneousGesture(
             DragGesture(minimumDistance: 12)
                 .onChanged { value in
