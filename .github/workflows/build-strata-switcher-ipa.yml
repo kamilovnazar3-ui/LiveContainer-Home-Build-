@@ -119,6 +119,7 @@ jobs:
             'LiveContainerSwiftUI/Utilities/LCDisplayPreferences.swift' \
             'LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.h' \
             'LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.m' \
+            'LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h' \
             'LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.h' \
             'LiveContainerSwiftUI/Utilities/LCUtils.h' \
             'LiveContainerSwiftUI/Utilities/LCUtils.m' \
