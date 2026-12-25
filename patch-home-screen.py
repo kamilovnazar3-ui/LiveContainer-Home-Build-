@@ -621,7 +621,10 @@ replace_once(
         .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }""",
     """        .navigationBarHidden(true)
         .statusBarHidden(true)
-        .onAppear { synchronizeInstalledApps() }
+        .onAppear {
+            synchronizeInstalledApps()
+            iconRefresh += 1
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("LCCustomAppIconDidChange"))) { _ in
             iconRefresh += 1
         }
