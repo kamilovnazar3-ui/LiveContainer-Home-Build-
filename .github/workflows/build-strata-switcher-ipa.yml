@@ -132,6 +132,7 @@ jobs:
             'LiveProcess/StrataJITGuestGate.m' \
             'ShareExtension/EXExtensionContextImplementationHook.m' \
             'ShareExtension/StrataJITWorker.swift' \
+            'ShareExtension/StrataJITScriptSafety.swift' \\
             'ShareExtension/StikJIT/BundledScript.swift' \
             'ShareExtension/StikJIT/DDISession.swift' \
             'ShareExtension/StikJIT/DeveloperDiskImageService.swift' \
