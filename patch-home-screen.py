@@ -181,7 +181,6 @@ tabs.write_text(tabs.read_text() + r"""
 
 private struct LCHomeScreenView: View {
     @EnvironmentObject private var sharedModel: SharedModel
-    @EnvironmentObject private var sortManager: LCAppSortManager
     @AppStorage("LCHomeScreenPages", store: LCUtils.appGroupUserDefault) private var pagesRaw = ""
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
     @State private var selectedPage = 0
@@ -192,7 +191,7 @@ private struct LCHomeScreenView: View {
     private let maximumIconsPerPage = 24
 
     private var apps: [LCAppModel] {
-        sortManager.sortedApps.filter { !$0.uiIsHidden }
+        sharedModel.apps.filter { !$0.uiIsHidden }
     }
 
     private var storedPages: [[String]] {
@@ -204,7 +203,7 @@ private struct LCHomeScreenView: View {
 
     private var appByID: [String: LCAppModel] {
         Dictionary(uniqueKeysWithValues: apps.compactMap { app in
-            guard let id = sortManager.getUniqueIdentifier(for: app) else { return nil }
+            guard let id = app.appInfo.relativeBundlePath else { return nil }
             return (id, app)
         })
     }
@@ -264,7 +263,6 @@ private struct LCHomeScreenView: View {
         }
         .onAppear { synchronizeInstalledApps() }
         .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }
-        .onChange(of: sortManager.sortedApps.count) { _ in synchronizeInstalledApps() }
         .onChange(of: pageCount) { count in
             selectedPage = min(selectedPage, max(count - 1, 0))
         }
@@ -333,7 +331,7 @@ private struct LCHomeScreenView: View {
     }
 
     private func synchronizeInstalledApps() {
-        let installedIDs = apps.compactMap { sortManager.getUniqueIdentifier(for: $0) }
+        let installedIDs = apps.compactMap { $0.appInfo.relativeBundlePath }
         let installed = Set(installedIDs)
         var pages = storedPages
         var placed = Set(pages.flatMap { $0 })
