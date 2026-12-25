@@ -52,6 +52,13 @@ import SwiftUI
 import UniformTypeIdentifiers""",
     "home screen drag-and-drop imports"
 )
+
+replace_once(
+    tabs,
+    '    @State var errorInfo = ""',
+    '    @State var errorInfo = ""\n    @State private var showInstallActions = false',
+    "bottom install action dialog state"
+)
 replace_once(
     tabs,
     """        TabView(selection: $sharedModel.selectedTab) {
@@ -120,9 +127,16 @@ replace_once(
         .onChange(of: sharedModel.selectedTab) { selectedTab in
             guard selectedTab == .install else { return }
             sharedModel.selectedTab = .apps
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            showInstallActions = true
+        }
+        .confirmationDialog("Install App", isPresented: $showInstallActions, titleVisibility: .visible) {
+            Button("Install IPA") {
                 NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: nil)
             }
+            Button("Install from URL") {
+                NotificationCenter.default.post(name: NSNotification.InstallAppNotification, object: "url")
+            }
+            Button("Cancel", role: .cancel) {}
         }""",
     "iPhone-style icon-only tab bar and bottom install action"
 )
@@ -176,6 +190,8 @@ replace_once(
     """        .onReceive(NotificationCenter.default.publisher(for: NSNotification.InstallAppNotification)) { obj in
             if let obj2 = obj.object as? [String: Any], let installUrl = obj2["url"] as? URL {
                 Task { await installFromUrl(urlStr: installUrl.absoluteString) }
+            } else if let action = obj.object as? String, action == "url" {
+                Task { await startInstallFromUrl() }
             } else {
                 choosingIPA = true
             }
