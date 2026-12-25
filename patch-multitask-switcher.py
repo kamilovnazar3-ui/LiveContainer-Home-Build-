@@ -811,8 +811,6 @@ private final class EdgeMultitaskHandleView: UIView {
             width: width,
             height: height
         )
-        UIBezierPath(roundedRect: capsule, cornerRadius: width / 2)
-            .fill()
         UIColor.white.withAlphaComponent(0.82).setFill()
         UIBezierPath(roundedRect: capsule, cornerRadius: width / 2).fill()
     }
