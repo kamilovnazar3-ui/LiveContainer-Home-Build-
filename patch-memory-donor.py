@@ -346,6 +346,7 @@ replace_once(
         return;
     }
 
+    dlopen("/System/Library/Frameworks/ExtensionFoundation.framework/ExtensionFoundation", RTLD_LAZY | RTLD_GLOBAL);
     PKHost *host = [PKHost defaultHost];
     [host discoverPlugInsForAttributes:@{@"NSExtensionIdentifier": identifier}
                                  flags:0
