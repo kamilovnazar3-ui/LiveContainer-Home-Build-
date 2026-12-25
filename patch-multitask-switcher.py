@@ -478,22 +478,9 @@ private struct MultitaskSwitcherCard: View {
         .scaleEffect(isClosing ? 0.82 : 1)
         .opacity(isClosing ? 0 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 22))
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                    verticalOffset = min(0, value.translation.height)
-                }
-                .onEnded { value in
-                    if value.translation.height < -90 {
-                        closeApp()
-                    } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                            verticalOffset = 0
-                        }
-                    }
-                }
-        )
+        // Do not attach a per-card DragGesture here: it competes with the
+        // parent horizontal ScrollView and prevents cards from being swiped left/right.
+        // Closing remains available through the explicit close control on each card.
     }
 
     private func closeApp() {
