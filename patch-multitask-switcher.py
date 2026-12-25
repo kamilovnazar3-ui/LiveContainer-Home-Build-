@@ -471,10 +471,24 @@ private struct MultitaskSwitcherCard: View {
                 } else {
                     ZStack {
                         RoundedRectangle(cornerRadius: 18)
-                            .fill(Color(uiColor: .secondarySystemBackground))
-                        Image(systemName: "app.fill")
-                            .font(.system(size: 54))
-                            .foregroundStyle(.secondary)
+                            .fill(Color.white.opacity(0.08))
+                        VStack(spacing: 12) {
+                            if let icon = app.appInfo?.iconIsDarkIcon(false) {
+                                Image(uiImage: icon)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 64, height: 64)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                            } else {
+                                Image(systemName: "app.fill")
+                                    .font(.system(size: 48))
+                                    .foregroundStyle(.white.opacity(0.55))
+                            }
+                            Text(app.appName)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(1)
+                        }
                     }
                 }
             }
