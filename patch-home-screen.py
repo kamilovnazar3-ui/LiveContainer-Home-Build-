@@ -243,6 +243,9 @@ private struct LCHomeScreenView: View {
                                 .fill(index == selectedPage ? Color.white : Color.white.opacity(0.35))
                                 .frame(width: 6, height: 6)
                                 .onTapGesture { selectedPage = index }
+                                .onDrop(of: [.text], isTargeted: nil) { _ in
+                                    moveDraggedApp(to: index, before: nil)
+                                }
                         }
                     }
 
@@ -260,6 +263,7 @@ private struct LCHomeScreenView: View {
         }
         .onAppear { synchronizeInstalledApps() }
         .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }
+        .onChange(of: sortManager.sortedApps.count) { _ in synchronizeInstalledApps() }
         .onChange(of: pageCount) { count in
             selectedPage = min(selectedPage, max(count - 1, 0))
         }
