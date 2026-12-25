@@ -38,7 +38,7 @@ vendor = root / "Vendor" / "StikJIT"
 copy_file(stikjit / "LICENSE", vendor / "LICENSE")
 (vendor / "UPSTREAM.txt").write_text(
     "https://github.com/StikDebug/StikJIT\n"
-    "32287268fa5824f9edce4cb359f5833ce0cf7b00\n"
+    "a9ccad90c7a8cb547f77ff338890e6633a65ac43\n"
 )
 
 # Copy the Strata app-side coordinator, pairing validation and handoff protocol.
@@ -83,6 +83,12 @@ replace_once(
     "import Foundation\n",
     "import Foundation\nimport StikJIT\n",
     "import the prebuilt StikJIT XCFramework into the helper extension"
+)
+replace_once(
+    worker,
+    "StikJIT.Configuration(deviceAddress: address, rsdPort: endpointPort)",
+    "StikJIT.Configuration(deviceAddress: address, rsdPort: endpointPort, automaticallyDiscoverRSDPort: true)",
+    "discover the actual RemotePairing port instead of assuming 49152"
 )
 
 # Link the prebuilt XCFramework into the helper extension. Its own framework
