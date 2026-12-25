@@ -715,7 +715,7 @@ final class EdgeMultitaskHandleController: NSObject, UIGestureRecognizerDelegate
             window.frame = scene.coordinateSpace.bounds
             window.backgroundColor = .clear
             window.isOpaque = false
-            window.windowLevel = .normal + 1
+            window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1)
             let root = UIViewController()
             root.view.backgroundColor = .clear
             root.view.isOpaque = false
