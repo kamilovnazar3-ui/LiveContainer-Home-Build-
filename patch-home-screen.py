@@ -110,6 +110,11 @@ replace_once(
                     .tag(LCTabIdentifier.sources)
             }
         }
+        .onAppear {
+            if #available(iOS 16.0, *) {
+                _ = MultitaskDockManager.shared
+            }
+        }
         .onChange(of: sharedModel.selectedTab) { selectedTab in
             guard selectedTab == .install else { return }
             sharedModel.selectedTab = .apps
@@ -526,7 +531,8 @@ replace_once(
     tabs,
     """        .onAppear { synchronizeInstalledApps() }
         .onChange(of: sharedModel.apps.count) { _ in synchronizeInstalledApps() }""",
-    """        .onAppear { synchronizeInstalledApps() }
+    """        .navigationBarHidden(true)
+        .onAppear { synchronizeInstalledApps() }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("LCCustomAppIconDidChange"))) { _ in
             iconRefresh += 1
         }
