@@ -29,7 +29,14 @@ replace_once(
     }
 
     @State var didAppear = false
-    @State private var draggedAppID: String? = nil''',
+    @State private var draggedAppID: String? = nil
+    @State private var homePage = 0
+
+    private var appPages: [[LCAppModel]] {
+        stride(from: 0, to: filteredApps.count, by: 24).map { start in
+            Array(filteredApps[start..<min(start + 24, filteredApps.count)])
+        }
+    }''',
     'responsive app-grid columns'
 )
 
@@ -43,30 +50,49 @@ replace_once(
                 }
                 .padding()
                 .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)''',
-    r'''                LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 16) {
-                    ForEach(filteredApps, id: \.self) { app in
-                        LCAppBanner(appModel: app, delegate: self)
-                            .onDrag {
-                                guard let uniqueID = sharedAppSortManager.getUniqueIdentifier(for: app) else {
-                                    return NSItemProvider()
-                                }
-                                draggedAppID = uniqueID
-                                return NSItemProvider(object: uniqueID as NSString)
-                            }
-                            .onDrop(
-                                of: [.text],
-                                delegate: AppGridReorderDelegate(
-                                    targetApp: app,
-                                    draggedAppID: $draggedAppID,
-                                    sortManager: sharedAppSortManager
-                                )
-                            )
+    r'''                if filteredApps.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 42, weight: .light))
+                            .foregroundStyle(.secondary)
+                        Text("No Apps")
+                            .foregroundStyle(.secondary)
                     }
-                    .transition(.scale)
-                }
-                .padding(.horizontal, 6)
-                .padding(.top, 12)
-                .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)''',
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 660)
+                } else {
+                    TabView(selection: $homePage) {
+                        ForEach(Array(appPages.enumerated()), id: \.offset) { pageIndex, pageApps in
+                            LazyVGrid(columns: appGridColumns, alignment: .center, spacing: 8) {
+                                ForEach(pageApps, id: \.self) { app in
+                                    LCAppBanner(appModel: app, delegate: self)
+                                        .onDrag {
+                                            guard let uniqueID = sharedAppSortManager.getUniqueIdentifier(for: app) else {
+                                                return NSItemProvider()
+                                            }
+                                            draggedAppID = uniqueID
+                                            return NSItemProvider(object: uniqueID as NSString)
+                                        }
+                                        .onDrop(
+                                            of: [.text],
+                                            delegate: AppGridReorderDelegate(
+                                                targetApp: app,
+                                                draggedAppID: $draggedAppID,
+                                                sortManager: sharedAppSortManager
+                                            )
+                                        )
+                                }
+                            }
+                            .padding(.horizontal, 5)
+                            .padding(.top, 10)
+                            .tag(pageIndex)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: appPages.count > 1 ? .always : .never))
+                    .frame(height: 660)
+                    .onChange(of: filteredApps) { _ in homePage = 0 }
+                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
+                }''',
     'main apps grid'
 )
 
