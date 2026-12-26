@@ -220,6 +220,7 @@ jobs:
           test -s "LiveContainer+SideStore.ipa"
           python3 ../add-memory-entitlement-request.py "LiveContainer+SideStore.ipa"
           python3 ../embed-jit-helper.py "LiveContainer+SideStore.ipa"
+          python3 ../add-memory-entitlement-request.py "LiveContainer+SideStore-JITHelper.ipa" --verify-only
           unzip -t "LiveContainer+SideStore-JITHelper.ipa" | tail -n 2
           mv "LiveContainer+SideStore-JITHelper.ipa" "LiveContainer+SideStore.ipa"
           shasum -a 256 "LiveContainer+SideStore.ipa"
