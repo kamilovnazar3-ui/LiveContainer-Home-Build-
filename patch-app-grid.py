@@ -531,3 +531,25 @@ private struct AppGridReorderDelegate: DropDelegate {
 print('App grid and Settings patch completed. Built-in SideStore integration remains intact; only its launcher location changed.')
 
 # UI-only patch: preserve the upstream app model and SideStore implementation unchanged.
+
+# Measure the real app-list viewport instead of guessing device-specific heights.
+replace_once(
+    app_list,
+    """        NavigationView {
+            ScrollView {""",
+    """        NavigationView {
+            GeometryReader { viewport in
+                ScrollView {""",
+    "measure the actual app-list viewport"
+)
+replace_once(
+    app_list,
+    """            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())""",
+    """            }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())""",
+    "close the viewport geometry container"
+)
