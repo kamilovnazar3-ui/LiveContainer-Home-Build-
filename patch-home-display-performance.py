@@ -216,15 +216,8 @@ replace_once(
 model = root / "LiveContainerSwiftUI/Models/LCAppModel.swift"
 replace_once(
     model,
-    '''        if isAppRunning {
-            return
-        }
-
-        if uiContainers.isEmpty {''',
-    '''        if isAppRunning {
-            return
-        }
-        let lcLaunchStartedAt = ProcessInfo.processInfo.systemUptime
+    '''        if uiContainers.isEmpty {''',
+    '''        let lcLaunchStartedAt = ProcessInfo.processInfo.systemUptime
         var lcSigningDuration: TimeInterval = 0
 
         if uiContainers.isEmpty {''',
