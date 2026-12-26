@@ -197,6 +197,7 @@ workflows:
 
           python3 "$CM_BUILD_DIR/embed-jit-helper.py" "LiveContainer+SideStore.ipa"
           test -s "LiveContainer+SideStore-JITHelper.ipa"
+          python3 "$CM_BUILD_DIR/add-memory-entitlement-request.py" "LiveContainer+SideStore-JITHelper.ipa" --verify-only
           unzip -t "LiveContainer+SideStore-JITHelper.ipa" | tail -n 2
           mv "LiveContainer+SideStore-JITHelper.ipa" "LiveContainer+SideStore.ipa"
           shasum -a 256 "LiveContainer+SideStore.ipa"
