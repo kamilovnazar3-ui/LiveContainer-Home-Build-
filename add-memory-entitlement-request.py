@@ -10,6 +10,7 @@ from pathlib import Path
 import os
 import plistlib
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -88,7 +89,15 @@ def main() -> None:
             bad = archive.testzip()
             if bad:
                 raise SystemExit(f"Input IPA CRC failure: {bad}")
+            entries = archive.infolist()
             archive.extractall(root)
+            # zipfile.extractall does not restore Unix executable bits.
+            # Preserve the exact modes before rewriting the IPA with /usr/bin/zip.
+            for entry in entries:
+                target = root / entry.filename
+                mode = stat.S_IMODE(entry.external_attr >> 16)
+                if target.exists() and mode:
+                    target.chmod(mode)
 
         payload = root / "Payload"
         apps = list(payload.glob("*.app"))
