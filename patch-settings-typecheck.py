@@ -135,6 +135,21 @@ replace_once(
 )
 
 replace_once(
+    '''                VStack{
+                    Text(LCUtils.getVersionInfo())
+                        .foregroundStyle(.gray)
+                        .onTapGesture(count: 5) {
+                            sharedModel.developerMode = true
+                        }
+                }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .background(interfaceTheme == "amoled" ? Color.black : Color(UIColor.systemGroupedBackground))
+                    .listRowInsets(EdgeInsets())''',
+    '''                versionInfoRow''',
+    "extract version row from the main Form result builder"
+)
+
+replace_once(
     '''                Section {
                     NavigationLink("Memory diagnostics") { StrataMemorySettings() }
                 }''',
@@ -248,6 +263,19 @@ properties = r'''
                 StrataMemorySettings()
             }
         }
+    }
+
+    private var versionInfoRow: some View {
+        VStack {
+            Text(LCUtils.getVersionInfo())
+                .foregroundStyle(.gray)
+                .onTapGesture(count: 5) {
+                    sharedModel.developerMode = true
+                }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .background(interfaceTheme == "amoled" ? Color.black : Color(UIColor.systemGroupedBackground))
+        .listRowInsets(EdgeInsets())
     }
 
 '''
