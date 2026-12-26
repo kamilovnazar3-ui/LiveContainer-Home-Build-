@@ -128,20 +128,25 @@ replace_once(
     "place compact grid controls after SideStore in Settings"
 )
 
-# 2b. Let the app grid occupy the actual available viewport; never reserve 660 pt.
+# 2b. Size the home screen from the real NavigationView content viewport.
+# The viewport is measured inside NavigationView, so the system navigation bar
+# and the app's bottom tab bar are excluded automatically.
 grid_source = app_list.read_text()
-fixed_height_count = grid_source.count(".frame(height: 660)")
-if fixed_height_count != 2:
-    raise SystemExit(
-        f"remove fixed-height blank area below the app grid: expected 2 fixed 660pt frames, found {fixed_height_count}"
-    )
-app_list.write_text(
-    grid_source.replace(
-        ".frame(height: 660)",
-        ".frame(maxWidth: .infinity, maxHeight: .infinity)"
-    )
+if grid_source.count(".frame(height: 600)") != 1:
+    raise SystemExit("size the app pages to the measured viewport: expected one 600pt TabView frame")
+if grid_source.count(".frame(height: 660)") != 2:
+    raise SystemExit("size the app grid to the measured viewport: expected two legacy 660pt frames")
+grid_source = grid_source.replace(
+    ".frame(height: 600)",
+    ".frame(height: max(0, viewport.size.height - (homePage == homePageCount - 1 ? 38 : 0) - (homePageCount > 1 ? 26 : 0)))"
 )
-print("Patched app grid: removed both fixed 660pt heights")
+grid_source = grid_source.replace(
+    ".frame(height: 660)",
+    ".frame(height: viewport.size.height)",
+    2
+)
+app_list.write_text(grid_source)
+print("Patched app grid: TabView and empty state now fill the measured viewport; no fixed-height spacers remain")
 
 # 3. Scale only the rendered app icon; keep its tap target and tile geometry stable.
 banner = root / "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift"
