@@ -1,10 +1,21 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import sys
+import plistlib
 
 if len(sys.argv) != 2:
     raise SystemExit("usage: patch-interface-enhancements.py <LiveContainer source directory>")
 root = Path(sys.argv[1]).resolve()
+
+# iOS 27 final requires the host app to declare Game Mode support for the
+# additional Game Mode memory budget to be considered alongside its entitlement.
+app_info_path = root / "LiveContainer/Info.plist"
+with app_info_path.open("rb") as stream:
+    app_info = plistlib.load(stream)
+app_info["LSSupportsGameMode"] = True
+with app_info_path.open("wb") as stream:
+    plistlib.dump(app_info, stream, fmt=plistlib.FMT_XML, sort_keys=False)
+print("Enabled LSSupportsGameMode in LiveContainer/Info.plist.")
 
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
     text = path.read_text()
