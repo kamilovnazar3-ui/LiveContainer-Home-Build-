@@ -9,9 +9,8 @@ on:
       - patch-interface-enhancements.py
       - patch-memory-support.py
       - patch-builtin-jit.py
-      - add-memory-entitlement-request.py \
-            add-memory-entitlement-request.py \
-            embed-jit-helper.py
+      - add-memory-entitlement-request.py
+      - embed-jit-helper.py
       - patch-multitask-switcher.py
       - patch-switcher-polish.py
       - .github/workflows/build-strata-switcher-ipa.yml
@@ -110,6 +109,7 @@ jobs:
             patch-interface-enhancements.py \
             patch-builtin-jit.py \
             patch-memory-support.py \
+            add-memory-entitlement-request.py \
             embed-jit-helper.py
 
       - name: Apply source patches in production order
