@@ -213,7 +213,8 @@ def main() -> None:
                 expected_host == actual_host,
                 "Unexpected payload or Unix permission changes outside SideStoreApp.framework.",
             )
-        ipa.replace(output)
+        output.replace(ipa)
+        require(ipa.is_file(), "Patched LiveContainer IPA was not restored to its original path.")
 
     print(
         "PASS: patched SideStore embedded; OpenSSL ABI matched; "
