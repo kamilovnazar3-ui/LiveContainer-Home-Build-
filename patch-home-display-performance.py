@@ -90,7 +90,15 @@ replace_once(
 replace_once(
     settings,
     '''            Form {
-                if UserDefaults.sideStoreExist() {''',
+                if UserDefaults.sideStoreExist() {
+                    Section {
+                        Button {
+                            LCUtils.openSideStore()
+                        } label: {
+                            Label("SideStore", systemImage: "shippingbox")
+                        }
+                    }
+                }''',
     '''            Form {
                 if UserDefaults.sideStoreExist() {
                     Section {
@@ -127,6 +135,9 @@ replace_once(
                 }''',
     "place compact grid controls after SideStore in Settings"
 )
+settings_source = settings.read_text()
+if settings_source.count('Label("SideStore", systemImage: "shippingbox")') != 1:
+    raise SystemExit("Settings patch must contain exactly one SideStore launcher after inserting grid controls.")
 
 # 2b. Size the home screen from the real NavigationView content viewport.
 # The viewport is measured inside NavigationView, so the system navigation bar
