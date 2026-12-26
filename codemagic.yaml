@@ -241,6 +241,7 @@ workflows:
           test -s "LiveContainer+SideStore.ipa"
           python3 "$CM_BUILD_DIR/add-memory-entitlement-request.py" "LiveContainer+SideStore.ipa"
           python3 "$CM_BUILD_DIR/embed-memoryfix-sidestore.py" "$CM_BUILD_DIR/output/sidestore-memoryfix/SideStore.app" "LiveContainer+SideStore.ipa"
+          test -s "LiveContainer+SideStore.ipa" || { echo "SideStore embedding removed or failed to restore the LiveContainer IPA."; exit 1; }
 
           python3 "$CM_BUILD_DIR/embed-jit-helper.py" "LiveContainer+SideStore.ipa"
           test -s "LiveContainer+SideStore-JITHelper.ipa"
