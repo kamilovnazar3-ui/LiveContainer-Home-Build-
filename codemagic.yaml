@@ -119,6 +119,7 @@ workflows:
             "$CM_BUILD_DIR/patch-home-display-performance.py" \
             "$CM_BUILD_DIR/patch-builtin-jit.py" \
             "$CM_BUILD_DIR/patch-memory-support.py" \
+            "$CM_BUILD_DIR/patch-settings-typecheck.py" \
             "$CM_BUILD_DIR/add-memory-entitlement-request.py" \
             "$CM_BUILD_DIR/embed-memoryfix-sidestore.py" \
             "$CM_BUILD_DIR/patch-sidestore-memory-fix.py" \
@@ -139,6 +140,7 @@ workflows:
           python3 "$CM_BUILD_DIR/patch-home-display-performance.py" "$SOURCE_DIR"
           python3 "$CM_BUILD_DIR/patch-builtin-jit.py" "$SOURCE_DIR" "$CM_BUILD_DIR/strata-source" "$CM_BUILD_DIR/stikjit-source"
           python3 "$CM_BUILD_DIR/patch-memory-support.py" "$SOURCE_DIR" "$CM_BUILD_DIR/strata-source"
+          python3 "$CM_BUILD_DIR/patch-settings-typecheck.py" "$SOURCE_DIR"
 
           git -C "$SOURCE_DIR" diff --check
           git -C "$SOURCE_DIR" diff --stat
