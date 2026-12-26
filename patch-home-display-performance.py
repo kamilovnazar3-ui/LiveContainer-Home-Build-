@@ -207,18 +207,7 @@ replace_once(
     "remove the opaque bottom page-control gradient"
 )
 
-# 6. Make Settings rows pure black in AMOLED, not merely dark semantic gray.
-replace_once(
-    settings,
-    '''            .modifier(LCHideScrollContentBackgroundCompatibility())
-            .background(interfaceTheme == "amoled" ? Color.black : Color.clear)
-            .navigationBarTitle("lc.tabView.settings".loc)''',
-    '''            .modifier(LCHideScrollContentBackgroundCompatibility())
-            .background(interfaceTheme == "amoled" ? Color.black : Color.clear)
-            .listRowBackground(interfaceTheme == "amoled" ? Color.black : Color.clear)
-            .navigationBarTitle("lc.tabView.settings".loc)''',
-    "force AMOLED Settings rows to pure black"
-)
+# Settings viewport background is applied by patch-interface-enhancements.py.
 
 # 7. Prefer user-initiated scheduling for taps, but keep the normal launch path intact.
 controller = root / "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerViewController.swift"
