@@ -36,16 +36,9 @@ for relative in (
 ):
     copy_file(relative)
 
-# LiveProcess is a different process from the LiveContainer host. Give it its
-# own sampler copy so the sample reads the extension's effective entitlement.
-copy_file("LiveContainer/StrataProcessMemory.h", "LiveProcess/StrataProcessMemory.h")
-copy_file("LiveContainer/StrataProcessMemory.m", "LiveProcess/StrataProcessMemory.m")
-replace_once(
-    root / "LiveProcess/StrataGuestMemory.m",
-    '#import "../LiveContainer/StrataProcessMemory.h"',
-    '#import "StrataProcessMemory.h"',
-    "link the guest diagnostic helper against its process-local sampler"
-)
+# LiveProcess uses the StrataProcessMemory implementation already linked into
+# LiveContainerShared.framework. Keep a single definition and call it from the
+# extension through the framework dependency already present in the Xcode project.
 
 # StosSign supplies the Apple App ID capability request flow used by Settings.
 vendor_source = strata / "Vendor/StosSign"
