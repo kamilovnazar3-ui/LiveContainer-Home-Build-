@@ -76,6 +76,7 @@ workflows:
             "$CM_BUILD_DIR/patch-memory-donor.py" \
             "$CM_BUILD_DIR/patch-interface-enhancements.py" \
             "$CM_BUILD_DIR/patch-builtin-jit.py" \
+            "$CM_BUILD_DIR/patch-memory-support.py" \
             "$CM_BUILD_DIR/embed-jit-helper.py"
 
       - name: Apply source patches and validate the reviewed file set
@@ -90,6 +91,7 @@ workflows:
           python3 "$CM_BUILD_DIR/patch-memory-donor.py" "$SOURCE_DIR"
           python3 "$CM_BUILD_DIR/patch-interface-enhancements.py" "$SOURCE_DIR"
           python3 "$CM_BUILD_DIR/patch-builtin-jit.py" "$SOURCE_DIR" "$CM_BUILD_DIR/strata-source" "$CM_BUILD_DIR/stikjit-source"
+          python3 "$CM_BUILD_DIR/patch-memory-support.py" "$SOURCE_DIR" "$CM_BUILD_DIR/strata-source"
 
           git -C "$SOURCE_DIR" diff --check
           git -C "$SOURCE_DIR" diff --stat
@@ -135,8 +137,15 @@ workflows:
             'Vendor/StikJIT/UPSTREAM.txt' \
             'LiveContainer.xcodeproj/project.pbxproj' \
             'xcconfigs/ShareExtension.xcconfig' \
-            'LiveContainer/LCBootstrap.m' | sort)"
-          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | sort)"
+            'LiveContainer/LCBootstrap.m' \
+            'LiveContainer/Info.plist' \
+            'LiveContainer/StrataProcessMemory.h' \
+            'LiveContainer/StrataProcessMemory.m' \
+            'LiveProcess/StrataGuestMemory.h' \
+            'LiveProcess/StrataGuestMemory.m' \
+            'LiveContainerSwiftUI/Views/StrataMemoryCapabilities.swift' \
+            'LiveContainerSwiftUI/Views/StrataMemoryRequestPolicy.swift' | sort)"
+          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | grep -v '^Vendor/StosSign/' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected source changes; refusing to build:"
             printf '%s\n' "$ACTUAL"
@@ -194,7 +203,7 @@ workflows:
       - name: Verify IPA payload
         script: |
           set -euo pipefail
-          python3 - "$CM_BUILD_DIR/output/LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa" <<'PY'
+          python3 - "$CM_BUILD_DIR/output/LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa" "$CM_BUILD_DIR/LiveContainer/entitlements.xml" "$CM_BUILD_DIR/LiveContainer/LiveProcess/LiveProcess.entitlements" <<'PY'
           import plistlib
           import sys
           import zipfile
@@ -221,11 +230,18 @@ workflows:
               if missing:
                   raise SystemExit("Missing IPA components:\\n" + "\\n".join(missing))
 
+              app_info = plistlib.loads(archive.read("Payload/LiveContainer.app/Info.plist"))
+              assert app_info.get("LSSupportsGameMode") is True, "LiveContainer.app is missing LSSupportsGameMode"
+              assert app_info.get("GCSupportsGameMode") is True, "LiveContainer.app is missing GCSupportsGameMode"
               helper_path = "Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist"
               helper_info = plistlib.loads(archive.read(helper_path))
               assert helper_info["CFBundleIdentifier"].endswith(".JITHelper")
               assert helper_info["NSExtension"]["NSExtensionPrincipalClass"] == "StrataJITRequestHandler"
-          print("PASS: archive, SideStore and Built-in JIT helper verified.")
+          for entitlement_path in (sys.argv[2], sys.argv[3]):
+              with open(entitlement_path, "rb") as stream:
+                  entitlements = plistlib.load(stream)
+              assert entitlements.get("com.apple.developer.kernel.increased-memory-limit") is True, f"{entitlement_path} lacks Increased Memory Limit"
+          print("PASS: IPA Game Mode declarations, host and LiveProcess memory entitlement requests, SideStore and Built-in JIT verified.")
           PY
 
       - name: Deliver IPA to Telegram
