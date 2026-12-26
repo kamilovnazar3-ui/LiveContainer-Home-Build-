@@ -225,15 +225,11 @@ replace_once(
 )
 replace_once(
     model,
-    '''        try await signApp(force: false)
-
-        if let bundleIdOverride {''',
+    '''        try await signApp(force: false)''',
     '''        let lcSigningStartedAt = ProcessInfo.processInfo.systemUptime
         try await signApp(force: false)
         lcSigningDuration = ProcessInfo.processInfo.systemUptime - lcSigningStartedAt
-        let lcLaunchDispatchStartedAt = ProcessInfo.processInfo.systemUptime
-
-        if let bundleIdOverride {''',
+        let lcLaunchDispatchStartedAt = ProcessInfo.processInfo.systemUptime''',
     "measure signature validation without skipping it"
 )
 replace_once(
