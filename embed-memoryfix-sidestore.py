@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Replace the bundled SideStore binary with the Increased Memory Limit fix build.
 
-The source is built from Silverhza/SideStore memoryfix-2026.11.05. This packager
-keeps the existing LiveContainer app payload and LCAppInfo.plist, verifies the
-OpenSSL framework ABI matches, converts SideStore to the embedded dylib form,
-and checks the host/LiveProcess memory entitlement requests before packaging.
+The source is built from the pinned LiveContainer/SideStore tree after applying
+patch-sidestore-memory-fix.py. This packager keeps the existing LiveContainer
+payload and LCAppInfo.plist, verifies OpenSSL ABI compatibility, converts
+SideStore to the embedded dylib form, and verifies both memory requests.
 """
 from pathlib import Path
 import hashlib
