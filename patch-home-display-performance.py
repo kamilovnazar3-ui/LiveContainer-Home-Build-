@@ -92,6 +92,16 @@ replace_once(
     '''            Form {
                 if UserDefaults.sideStoreExist() {''',
     '''            Form {
+                if UserDefaults.sideStoreExist() {
+                    Section {
+                        Button {
+                            LCUtils.openSideStore()
+                        } label: {
+                            Label("SideStore", systemImage: "shippingbox")
+                        }
+                    }
+                }
+
                 Section {
                     Stepper(value: $gridColumnCount, in: 3...6) {
                         HStack {
@@ -102,24 +112,28 @@ replace_once(
                                 .monospacedDigit()
                         }
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Icon size")
-                            Spacer()
-                            Text("\\(Int((gridIconScale * 100).rounded()))%")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: $gridIconScale, in: 0.70...1.35, step: 0.05)
+                    HStack {
+                        Text("Icon size")
+                        Spacer()
+                        Text("\\(Int((gridIconScale * 100).rounded()))%")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
+                    Slider(value: $gridIconScale, in: 0.70...1.35, step: 0.05)
                 } header: {
                     Text("Home Screen")
                 } footer: {
                     Text("Choose the number of app columns and the displayed icon size.")
-                }
+                }''',
+    "place compact grid controls after SideStore in Settings"
+)
 
-                if UserDefaults.sideStoreExist() {''',
-    "add desktop grid and icon size controls to Settings"
+# 2b. Let the app grid occupy the actual available viewport; never reserve 660 pt.
+replace_once(
+    app_list,
+    "                    .frame(height: 660)",
+    "                    .frame(maxWidth: .infinity, maxHeight: .infinity)",
+    "remove fixed-height blank area below the app grid"
 )
 
 # 3. Scale only the rendered app icon; keep its tap target and tile geometry stable.
