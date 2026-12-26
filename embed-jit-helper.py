@@ -2,6 +2,7 @@
 from pathlib import Path
 import plistlib
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,14 @@ with tempfile.TemporaryDirectory(prefix="lc-jit-helper-") as temp_name:
         bad = archive.testzip()
         if bad:
             raise SystemExit(f"Input IPA CRC failure: {bad}")
+        entries = archive.infolist()
         archive.extractall(root)
+        # zipfile.extractall does not restore Unix executable bits.
+        for entry in entries:
+            target = root / entry.filename
+            mode = stat.S_IMODE(entry.external_attr >> 16)
+            if target.exists() and mode:
+                target.chmod(mode)
 
     app_candidates = list((root / "Payload").glob("*.app"))
     if len(app_candidates) != 1:
