@@ -79,6 +79,7 @@ workflows:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SIDESTORE_APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$SIDESTORE_APP/Info.plist"
           ditto "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore.app"
+          python3 "$CM_BUILD_DIR/package-standalone-sidestore.py" "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore-MemoryFix.ipa"
 
       - name: Build the pinned StikJIT XCFramework
         script: |
@@ -120,6 +121,7 @@ workflows:
             "$CM_BUILD_DIR/add-memory-entitlement-request.py" \
             "$CM_BUILD_DIR/embed-memoryfix-sidestore.py" \
             "$CM_BUILD_DIR/patch-sidestore-memory-fix.py" \
+            "$CM_BUILD_DIR/package-standalone-sidestore.py" \
             "$CM_BUILD_DIR/embed-jit-helper.py"
 
       - name: Apply source patches and validate the reviewed file set
@@ -308,4 +310,5 @@ workflows:
 
     artifacts:
       - output/LiveContainer-StrataDeck-BuiltInJIT-SideStore.ipa
+      - output/sidestore-memoryfix/SideStore-MemoryFix.ipa
       - output/build-xcodebuild.log
