@@ -464,7 +464,11 @@ replace_once(
             .navigationBarTitle("lc.tabView.settings".loc)''',
     '''            }
             .modifier(LCHideScrollContentBackgroundCompatibility())
-            .background(interfaceTheme == "amoled" ? Color.black.ignoresSafeArea() : Color.clear)
+            .background {
+                Color.black
+                    .opacity(interfaceTheme == "amoled" ? 1 : 0)
+                    .ignoresSafeArea()
+            }
             .navigationBarTitle("lc.tabView.settings".loc)''',
     "apply AMOLED background to the Form viewport without adding layout insets"
 )
