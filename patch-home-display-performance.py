@@ -129,12 +129,19 @@ replace_once(
 )
 
 # 2b. Let the app grid occupy the actual available viewport; never reserve 660 pt.
-replace_once(
-    app_list,
-    "                    .frame(height: 660)",
-    "                    .frame(maxWidth: .infinity, maxHeight: .infinity)",
-    "remove fixed-height blank area below the app grid"
+grid_source = app_list.read_text()
+fixed_height_count = grid_source.count(".frame(height: 660)")
+if fixed_height_count != 2:
+    raise SystemExit(
+        f"remove fixed-height blank area below the app grid: expected 2 fixed 660pt frames, found {fixed_height_count}"
+    )
+app_list.write_text(
+    grid_source.replace(
+        ".frame(height: 660)",
+        ".frame(maxWidth: .infinity, maxHeight: .infinity)"
+    )
 )
+print("Patched app grid: removed both fixed 660pt heights")
 
 # 3. Scale only the rendered app icon; keep its tap target and tile geometry stable.
 banner = root / "LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerView.swift"
