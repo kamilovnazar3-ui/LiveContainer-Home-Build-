@@ -10,8 +10,13 @@ root = Path(sys.argv[1]).resolve()
 settings = root / "LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift"
 
 
+def normalize(source: str) -> str:
+    return "\\n".join(line.rstrip() for line in source.splitlines()) + "\\n"
+
+
 def replace_once(old: str, new: str, label: str) -> None:
-    source = settings.read_text()
+    source = normalize(settings.read_text())
+    old = normalize(old).rstrip("\\n")
     count = source.count(old)
     if count != 1:
         raise SystemExit(f"{label}: expected exactly one matching block, found {count} in {settings}")
