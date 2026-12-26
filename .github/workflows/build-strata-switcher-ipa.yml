@@ -117,7 +117,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SIDESTORE_APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$SIDESTORE_APP/Info.plist"
           ditto "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore.app"
-          python3 package-standalone-sidestore.py "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore-MemoryFix.ipa"
+          python3 "$GITHUB_WORKSPACE/package-standalone-sidestore.py" "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore-MemoryFix.ipa"
 
       - name: Build the pinned StikJIT XCFramework
         run: |
