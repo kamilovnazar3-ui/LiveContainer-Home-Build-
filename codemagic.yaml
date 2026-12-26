@@ -77,6 +77,7 @@ workflows:
             "$CM_BUILD_DIR/patch-interface-enhancements.py" \
             "$CM_BUILD_DIR/patch-builtin-jit.py" \
             "$CM_BUILD_DIR/patch-memory-support.py" \
+            "$CM_BUILD_DIR/add-memory-entitlement-request.py" \
             "$CM_BUILD_DIR/embed-jit-helper.py"
 
       - name: Apply source patches and validate the reviewed file set
@@ -192,6 +193,7 @@ workflows:
           export archive_path="$CM_BUILD_DIR/output/archive"
           sh .github/build_github.sh
           test -s "LiveContainer+SideStore.ipa"
+          python3 "$CM_BUILD_DIR/add-memory-entitlement-request.py" "LiveContainer+SideStore.ipa"
 
           python3 "$CM_BUILD_DIR/embed-jit-helper.py" "LiveContainer+SideStore.ipa"
           test -s "LiveContainer+SideStore-JITHelper.ipa"
