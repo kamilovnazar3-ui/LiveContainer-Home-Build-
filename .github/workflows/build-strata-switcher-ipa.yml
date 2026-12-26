@@ -163,7 +163,8 @@ jobs:
             'Vendor/StikJIT/UPSTREAM.txt' \
             'LiveContainer.xcodeproj/project.pbxproj' \
             'xcconfigs/ShareExtension.xcconfig' \
-            'LiveContainer/LCBootstrap.m' | sort)"
+            'LiveContainer/LCBootstrap.m' \
+            'LiveContainer/Info.plist' | sort)"
           ACTUAL="$(git -C source status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected source changes; refusing to build:"
@@ -238,10 +239,16 @@ jobs:
               if missing:
                   raise SystemExit("Missing IPA components:\n" + "\n".join(missing))
               import plistlib
+              app_info = plistlib.loads(archive.read("Payload/LiveContainer.app/Info.plist"))
+              assert app_info.get("LSSupportsGameMode") is True, "LiveContainer.app is missing LSSupportsGameMode"
               helper_info = plistlib.loads(archive.read("Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist"))
               assert helper_info["CFBundleIdentifier"].endswith(".JITHelper")
               assert helper_info["NSExtension"]["NSExtensionPrincipalClass"] == "StrataJITRequestHandler"
-          print("PASS: IPA archive, SideStore and Built-in JIT helper components verified.")
+          for entitlement_path in ("source/entitlements.xml", "source/LiveProcess/LiveProcess.entitlements"):
+              with open(entitlement_path, "rb") as stream:
+                  entitlements = plistlib.load(stream)
+              assert entitlements.get("com.apple.developer.kernel.increased-memory-limit") is True, f"{entitlement_path} lacks Increased Memory Limit"
+          print("PASS: IPA declares Game Mode; host and LiveProcess source entitlements request Increased Memory Limit; JIT helper components verified.")
           PY
 
       - name: Upload IPA and diagnostics
