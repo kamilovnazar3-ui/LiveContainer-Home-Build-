@@ -10,6 +10,7 @@ on:
       - patch-memory-support.py
       - patch-builtin-jit.py
       - add-memory-entitlement-request.py \
+            add-memory-entitlement-request.py \
             embed-jit-helper.py
       - patch-multitask-switcher.py
       - patch-switcher-polish.py
