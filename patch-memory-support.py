@@ -27,8 +27,6 @@ def copy_file(relative, destination=None):
 
 # Restore the App ID capability manager and per-process memory diagnostics.
 for relative in (
-    "LiveContainerSwiftUI/Views/StrataMemoryCapabilities.swift",
-    "LiveContainerSwiftUI/Views/StrataMemoryRequestPolicy.swift",
     "LiveContainer/StrataProcessMemory.h",
     "LiveContainer/StrataProcessMemory.m",
     "LiveProcess/StrataGuestMemory.h",
@@ -39,16 +37,6 @@ for relative in (
 # LiveProcess uses the StrataProcessMemory implementation already linked into
 # LiveContainerShared.framework. Keep a single definition and call it from the
 # extension through the framework dependency already present in the Xcode project.
-
-# StosSign supplies the Apple App ID capability request flow used by Settings.
-vendor_source = strata / "Vendor/StosSign"
-vendor_target = root / "Vendor/StosSign"
-if not (vendor_source / "Package.swift").is_file():
-    raise SystemExit(f"StosSign Swift package is missing: {vendor_source}")
-if not vendor_target.exists():
-    shutil.copytree(vendor_source, vendor_target)
-elif not (vendor_target / "Package.swift").is_file():
-    raise SystemExit(f"Unexpected existing StosSign vendor directory: {vendor_target}")
 
 # Keep Game Mode declared on the actual host app. On iOS 27 this is relevant
 # to the memory budget available to guest code hosted by LiveContainer.
@@ -170,77 +158,86 @@ replace_once(
     "sample real LiveProcess entitlement and process memory headroom"
 )
 
-# Link the local StosSign products into LiveContainerSwiftUI.
-project_path = root / "LiveContainer.xcodeproj/project.pbxproj"
-project = project_path.read_text()
-if "A15000000000000000000000 /* StosSign */" not in project:
-    build_files = """\t\tA15000000000000000000010 /* StosSign_API in Frameworks */ = {isa = PBXBuildFile; productRef = A15000000000000000000020 /* StosSign_API */; };
-\t\tA15000000000000000000011 /* StosSign_Auth in Frameworks */ = {isa = PBXBuildFile; productRef = A15000000000000000000021 /* StosSign_Auth */; };
-\t\tA15000000000000000000012 /* StosSign_Anisette in Frameworks */ = {isa = PBXBuildFile; productRef = A15000000000000000000022 /* StosSign_Anisette */; };
-\t\tA15000000000000000000013 /* StosSign_Common in Frameworks */ = {isa = PBXBuildFile; productRef = A15000000000000000000023 /* StosSign_Common */; };
-"""
-    package_ref = """/* Begin XCLocalSwiftPackageReference section */
-\t\tA15000000000000000000000 /* StosSign */ = {isa = XCLocalSwiftPackageReference; relativePath = Vendor/StosSign; };
-/* End XCLocalSwiftPackageReference section */
-"""
-    products = """\t\tA15000000000000000000020 /* StosSign_API */ = {isa = XCSwiftPackageProductDependency; package = A15000000000000000000000 /* StosSign */; productName = StosSign_API; };
-\t\tA15000000000000000000021 /* StosSign_Auth */ = {isa = XCSwiftPackageProductDependency; package = A15000000000000000000000 /* StosSign */; productName = StosSign_Auth; };
-\t\tA15000000000000000000022 /* StosSign_Anisette */ = {isa = XCSwiftPackageProductDependency; package = A15000000000000000000000 /* StosSign */; productName = StosSign_Anisette; };
-\t\tA15000000000000000000023 /* StosSign_Common */ = {isa = XCSwiftPackageProductDependency; package = A15000000000000000000000 /* StosSign */; productName = StosSign_Common; };
-"""
-    project = project.replace("/* End PBXBuildFile section */", build_files + "/* End PBXBuildFile section */", 1)
-    if "/* Begin XCLocalSwiftPackageReference section */" in project:
-        raise SystemExit("Unexpected existing local Swift package section.")
-    if "/* Begin XCRemoteSwiftPackageReference section */" not in project:
-        raise SystemExit("Could not locate Swift package reference section.")
-    project = project.replace("/* Begin XCRemoteSwiftPackageReference section */",
-                              package_ref + "/* Begin XCRemoteSwiftPackageReference section */", 1)
-    if "/* End XCSwiftPackageProductDependency section */" not in project:
-        raise SystemExit("Could not locate Swift package product dependency section.")
-    project = project.replace("/* End XCSwiftPackageProductDependency section */",
-                              products + "/* End XCSwiftPackageProductDependency section */", 1)
+# Provide read-only diagnostics. Memory entitlement provisioning belongs to
+# the sideloading profile: LiveProcess must use the LiveContainer main profile.
+memory_view = root / "LiveContainerSwiftUI/Views/StrataMemoryCapabilities.swift"
+memory_view.write_text(r'''import SwiftUI
 
-    phase_marker = "17413FB22D9C0BAE00F3F928 /* Frameworks */ = {"
-    phase_start = project.find(phase_marker)
-    phase_end = project.find("};", phase_start)
-    if phase_start < 0 or phase_end < 0:
-        raise SystemExit("Could not locate LiveContainerSwiftUI framework phase.")
-    phase = project[phase_start:phase_end]
-    phase_anchor = "\t\t\t\t174140D62D9C176F00F3F928 /* libarchive.tbd in Frameworks */,\n"
-    phase_add = """\t\t\t\tA15000000000000000000013 /* StosSign_Common in Frameworks */,
-\t\t\t\tA15000000000000000000012 /* StosSign_Anisette in Frameworks */,
-\t\t\t\tA15000000000000000000011 /* StosSign_Auth in Frameworks */,
-\t\t\t\tA15000000000000000000010 /* StosSign_API in Frameworks */,
-"""
-    if phase.count(phase_anchor) != 1:
-        raise SystemExit("Unexpected LiveContainerSwiftUI framework phase layout.")
-    phase = phase.replace(phase_anchor, phase_anchor + phase_add, 1)
-    project = project[:phase_start] + phase + project[phase_end:]
+struct StrataMemorySettings: View {
+    @State private var snapshot: [String: Any] = [:]
 
-    target_marker = "17413FB42D9C0BAE00F3F928 /* LiveContainerSwiftUI */ = {"
-    target_start = project.find(target_marker)
-    target_end = project.find("};", target_start)
-    if target_start < 0 or target_end < 0:
-        raise SystemExit("Could not locate LiveContainerSwiftUI native target.")
-    target = project[target_start:target_end]
-    dep_anchor = "\t\t\tpackageProductDependencies = (\n"
-    dep_add = """\t\t\t\tA15000000000000000000023 /* StosSign_Common */,
-\t\t\t\tA15000000000000000000022 /* StosSign_Anisette */,
-\t\t\t\tA15000000000000000000021 /* StosSign_Auth */,
-\t\t\t\tA15000000000000000000020 /* StosSign_API */,
-"""
-    if target.count(dep_anchor) != 1:
-        raise SystemExit("Unexpected LiveContainerSwiftUI package dependencies layout.")
-    target = target.replace(dep_anchor, dep_anchor + dep_add, 1)
-    project = project[:target_start] + target + project[target_end:]
+    private var sample: [String: Any] {
+        snapshot["guestSample"] as? [String: Any] ?? [:]
+    }
 
-    project_anchor = "\t\t\tpackageReferences = (\n"
-    project_add = "\t\t\t\tA15000000000000000000000 /* StosSign */,\n"
-    if project.count(project_anchor) != 1:
-        raise SystemExit("Could not locate unique PBXProject packageReferences list.")
-    project = project.replace(project_anchor, project_anchor + project_add, 1)
-    project_path.write_text(project)
-    print("Linked StosSign products into LiveContainerSwiftUI.")
+    private func megabytes(_ value: Any?) -> UInt64 {
+        if let number = value as? NSNumber { return number.uint64Value / 1_048_576 }
+        if let number = value as? UInt64 { return number / 1_048_576 }
+        return 0
+    }
+
+    private func refresh() {
+        snapshot = LCUtils.strataMemoryStatus() as? [String: Any] ?? [:]
+    }
+
+    var body: some View {
+        Form {
+            Section("Installed process permissions") {
+                Label(
+                    snapshot["hostMemory"] as? Bool == true
+                        ? "LiveContainer: Increased Memory Limit present"
+                        : "LiveContainer: standard memory entitlement",
+                    systemImage: "memorychip"
+                )
+                Label(
+                    snapshot["guestMemory"] as? Bool == true
+                        ? "LiveProcess executable: Increased Memory Limit requested"
+                        : "LiveProcess executable: standard memory request",
+                    systemImage: "app.connected.to.app.below.fill"
+                )
+                Text("Available to LiveContainer now: \(snapshot["availableMB"] as? UInt64 ?? (snapshot["availableMB"] as? NSNumber)?.uint64Value ?? 0) MB")
+                Button("Refresh status", action: refresh)
+            }
+
+            Section("Latest guest-process sample") {
+                if let guest = sample["guest"] as? String {
+                    Text(guest).font(.headline)
+                    Text("PID: \(sample["pid"] as? Int ?? 0)").font(.caption)
+                    Label(
+                        sample["increasedMemoryEntitlement"] as? Bool == true
+                            ? "Running guest: Increased Memory Limit active"
+                            : "Running guest: standard memory entitlement",
+                        systemImage: "memorychip"
+                    )
+                    if sample["availableReported"] as? Bool == true {
+                        Text("Available to running guest at sample: \(megabytes(sample["availableBytes"])) MB")
+                    }
+                    if sample["footprintReported"] as? Bool == true {
+                        Text("Running guest memory used at sample: \(megabytes(sample["footprintBytes"])) MB")
+                    }
+                    if let timestamp = sample["sampledAt"] as? Double {
+                        Text("Sampled: \(Date(timeIntervalSince1970: timestamp).formatted(date: .abbreviated, time: .standard))")
+                            .font(.caption)
+                    }
+                } else {
+                    Text("Launch a guest app, let it run briefly, then return here and tap Refresh status.")
+                }
+            }
+
+            Section("How LiveContainer memory is provisioned") {
+                Text("Guest apps run inside LiveProcess. LiveProcess must receive the same signing entitlements as the main LiveContainer app. The running-process sample above is the effective runtime check.")
+                Text("When installing through SideStore, choose “Keep All Extensions (Use Main Profile)”. This signs LiveProcess with the main LiveContainer profile. Do not create a separate LiveProcess App ID for this installation mode.")
+                Text("With Impactor, use “Only Register Main Bundle”. The installer adds the Increased Memory Limit capability to LiveContainer and uses the main profile for its extensions.")
+                Text("This page is read-only. It does not sign in to Apple or modify App IDs. iOS determines the actual memory headroom dynamically.")
+            }
+        }
+        .navigationTitle("Memory")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refresh)
+    }
+}
+''')
+print("Installed read-only memory diagnostics; removed the in-app Apple capability sign-in flow.")
 
 # LiveContainer's host target uses an explicit PBXGroup, so register its sampler.
 project = project_path.read_text()
