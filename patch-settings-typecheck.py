@@ -341,77 +341,23 @@ properties = r'''
         .listRowInsets(EdgeInsets())
     }
 
-    @ViewBuilder
     private var developerSettingsSection: some View {
-        if sharedModel.developerMode {
-            Section {
-                developerSettingsToggleRows
-                developerSettingsActionRows
-            } header: {
-                Text("Developer Settings")
-            } footer: {
-                Text("lc.settings.injectLCItselfDesc".loc)
-            }
-        }
-    }
-
-    private var developerSettingsToggleRows: some View {
-        Group {
-            Toggle(isOn: $injectToLCItelf) {
-                Text("lc.settings.injectLCItself".loc)
-            }
-            Toggle(isOn: $ignoreJITOnLaunch) {
-                Text("Ignore JIT on Launching App")
-            }
-            Toggle(isOn: $keepSelectedWhenQuit) {
-                Text("Keep Selected App when Quit")
-            }
-            Toggle(isOn: $waitForDebugger) {
-                Text("Wait For Debugger")
-            }
-            Toggle(isOn: $sharePrivateDataWithLiveProcess) {
-                Text("Allow Private Data access from LiveProcess")
-            }
-            Toggle(isOn: $disableLiveProcessWatchdog) {
-                Text("Disable LiveProcess watchdog termination")
-            }
-        }
-    }
-
-    private var developerSettingsActionRows: some View {
-        Group {
-            Button {
-                export()
-            } label: {
-                Text("Export Cert")
-            }
-            Button {
-                exportDyld()
-            } label: {
-                Text("Export Dyld")
-            }
-            Button {
-                Task { await nukeSideStore() }
-            } label: {
-                Text("Nuke SideStore")
-            }
-            Button {
-                exportMainBundle()
-            } label: {
-                Text("Export Main Bundle")
-            }
-            Button {
-                resetSymbolOffsets()
-            } label: {
-                Text("Reset Symbol Offsets")
-            }
-            Button {
-                presentFLEXOverlay()
-            } label: {
-                Text("Show FLEX Overlay")
-            }
-            .disabled(NSClassFromString("FLEXManager") == nil)
-        }
+        LCSettingsDeveloperSection(
+            isEnabled: sharedModel.developerMode,
+            injectToLCItelf: $injectToLCItelf,
+            ignoreJITOnLaunch: $ignoreJITOnLaunch,
+            keepSelectedWhenQuit: $keepSelectedWhenQuit,
+            waitForDebugger: $waitForDebugger,
+            sharePrivateDataWithLiveProcess: $sharePrivateDataWithLiveProcess,
+            disableLiveProcessWatchdog: $disableLiveProcessWatchdog,
+            onExportCertificate: { export() },
+            onExportDyld: { exportDyld() },
+            onNukeSideStore: { Task { await nukeSideStore() } },
+            onExportMainBundle: { exportMainBundle() },
+            onResetSymbolOffsets: { resetSymbolOffsets() },
+            onPresentFLEX: { presentFLEXOverlay() },
+            isFLEXAvailable: NSClassFromString("FLEXManager") != nil
+        )
     }
 
 '''
@@ -420,5 +366,10 @@ replace_once(
     properties + '''    func openGitHub() {''',
     "add independently type-checked Settings section views"
 )
+
+if "private struct LCSettingsDeveloperSection: View" in settings.read_text():
+    raise SystemExit("Developer Settings view extraction already exists; refusing duplicate append.")
+settings.write_text(settings.read_text() + "\n\nprivate struct LCSettingsDeveloperSection: View {\n    let isEnabled: Bool\n    @Binding var injectToLCItelf: Bool\n    @Binding var ignoreJITOnLaunch: Bool\n    @Binding var keepSelectedWhenQuit: Bool\n    @Binding var waitForDebugger: Bool\n    @Binding var sharePrivateDataWithLiveProcess: Bool\n    @Binding var disableLiveProcessWatchdog: Bool\n\n    let onExportCertificate: () -> Void\n    let onExportDyld: () -> Void\n    let onNukeSideStore: () -> Void\n    let onExportMainBundle: () -> Void\n    let onResetSymbolOffsets: () -> Void\n    let onPresentFLEX: () -> Void\n    let isFLEXAvailable: Bool\n\n    @ViewBuilder\n    var body: some View {\n        if isEnabled {\n            Section {\n                LCSettingsDeveloperToggleRows(\n                    injectToLCItelf: $injectToLCItelf,\n                    ignoreJITOnLaunch: $ignoreJITOnLaunch,\n                    keepSelectedWhenQuit: $keepSelectedWhenQuit,\n                    waitForDebugger: $waitForDebugger,\n                    sharePrivateDataWithLiveProcess: $sharePrivateDataWithLiveProcess,\n                    disableLiveProcessWatchdog: $disableLiveProcessWatchdog\n                )\n                LCSettingsDeveloperActionRows(\n                    onExportCertificate: onExportCertificate,\n                    onExportDyld: onExportDyld,\n                    onNukeSideStore: onNukeSideStore,\n                    onExportMainBundle: onExportMainBundle,\n                    onResetSymbolOffsets: onResetSymbolOffsets,\n                    onPresentFLEX: onPresentFLEX,\n                    isFLEXAvailable: isFLEXAvailable\n                )\n            } header: {\n                Text(\"Developer Settings\")\n            } footer: {\n                Text(\"lc.settings.injectLCItselfDesc\".loc)\n            }\n        }\n    }\n}\n\nprivate struct LCSettingsDeveloperToggleRows: View {\n    @Binding var injectToLCItelf: Bool\n    @Binding var ignoreJITOnLaunch: Bool\n    @Binding var keepSelectedWhenQuit: Bool\n    @Binding var waitForDebugger: Bool\n    @Binding var sharePrivateDataWithLiveProcess: Bool\n    @Binding var disableLiveProcessWatchdog: Bool\n\n    var body: some View {\n        Group {\n            Toggle(isOn: $injectToLCItelf) {\n                Text(\"lc.settings.injectLCItself\".loc)\n            }\n            Toggle(isOn: $ignoreJITOnLaunch) {\n                Text(\"Ignore JIT on Launching App\")\n            }\n            Toggle(isOn: $keepSelectedWhenQuit) {\n                Text(\"Keep Selected App when Quit\")\n            }\n            Toggle(isOn: $waitForDebugger) {\n                Text(\"Wait For Debugger\")\n            }\n            Toggle(isOn: $sharePrivateDataWithLiveProcess) {\n                Text(\"Allow Private Data access from LiveProcess\")\n            }\n            Toggle(isOn: $disableLiveProcessWatchdog) {\n                Text(\"Disable LiveProcess watchdog termination\")\n            }\n        }\n    }\n}\n\nprivate struct LCSettingsDeveloperActionRows: View {\n    let onExportCertificate: () -> Void\n    let onExportDyld: () -> Void\n    let onNukeSideStore: () -> Void\n    let onExportMainBundle: () -> Void\n    let onResetSymbolOffsets: () -> Void\n    let onPresentFLEX: () -> Void\n    let isFLEXAvailable: Bool\n\n    var body: some View {\n        Group {\n            Button(action: onExportCertificate) {\n                Text(\"Export Cert\")\n            }\n            Button(action: onExportDyld) {\n                Text(\"Export Dyld\")\n            }\n            Button(action: onNukeSideStore) {\n                Text(\"Nuke SideStore\")\n            }\n            Button(action: onExportMainBundle) {\n                Text(\"Export Main Bundle\")\n            }\n            Button(action: onResetSymbolOffsets) {\n                Text(\"Reset Symbol Offsets\")\n            }\n            Button(action: onPresentFLEX) {\n                Text(\"Show FLEX Overlay\")\n            }\n            .disabled(!isFLEXAvailable)\n        }\n    }\n}\n")
+print("Added isolated Developer Settings view components.")
 
 print("Settings result-builder decomposition completed.")
