@@ -150,6 +150,69 @@ replace_once(
 )
 
 replace_once(
+    '''                if sharedModel.developerMode {
+                    Section {
+                        Toggle(isOn: $injectToLCItelf) {
+                            Text("lc.settings.injectLCItself".loc)
+                        }
+                        Toggle(isOn: $ignoreJITOnLaunch) {
+                            Text("Ignore JIT on Launching App")
+                        }
+                        Toggle(isOn: $keepSelectedWhenQuit) {
+                            Text("Keep Selected App when Quit")
+                        }
+                        Toggle(isOn: $waitForDebugger) {
+                            Text("Wait For Debugger")
+                        }
+                        Toggle(isOn: $sharePrivateDataWithLiveProcess) {
+                            Text("Allow Private Data access from LiveProcess")
+                        }
+                        Toggle(isOn: $disableLiveProcessWatchdog) {
+                            Text("Disable LiveProcess watchdog termination")
+                        }
+                        Button {
+                            export()
+                        } label: {
+                            Text("Export Cert")
+                        }
+                        Button {
+                            exportDyld()
+                        } label: {
+                            Text("Export Dyld")
+                        }
+                        Button {
+                            Task { await nukeSideStore() }
+                        } label: {
+                            Text("Nuke SideStore")
+                        }
+                        Button {
+                            exportMainBundle()
+                        } label: {
+                            Text("Export Main Bundle")
+                        }
+                        Button {
+                            resetSymbolOffsets()
+                        } label: {
+                            Text("Reset Symbol Offsets")
+                        }
+                        Button {
+                            presentFLEXOverlay()
+                        } label: {
+                            Text("Show FLEX Overlay")
+                        }
+                        .disabled(NSClassFromString("FLEXManager") == nil)
+                    } header: {
+                        Text("Developer Settings")
+                    } footer: {
+                        Text("lc.settings.injectLCItselfDesc".loc)
+                    }
+                }''',
+    '''                developerSettingsSection''',
+    "extract Developer Settings from the main Form result builder"
+)
+
+
+replace_once(
     '''                Section {
                     NavigationLink("Memory diagnostics") { StrataMemorySettings() }
                 }''',
@@ -276,6 +339,79 @@ properties = r'''
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .background(interfaceTheme == "amoled" ? Color.black : Color(UIColor.systemGroupedBackground))
         .listRowInsets(EdgeInsets())
+    }
+
+    @ViewBuilder
+    private var developerSettingsSection: some View {
+        if sharedModel.developerMode {
+            Section {
+                developerSettingsToggleRows
+                developerSettingsActionRows
+            } header: {
+                Text("Developer Settings")
+            } footer: {
+                Text("lc.settings.injectLCItselfDesc".loc)
+            }
+        }
+    }
+
+    private var developerSettingsToggleRows: some View {
+        Group {
+            Toggle(isOn: $injectToLCItelf) {
+                Text("lc.settings.injectLCItself".loc)
+            }
+            Toggle(isOn: $ignoreJITOnLaunch) {
+                Text("Ignore JIT on Launching App")
+            }
+            Toggle(isOn: $keepSelectedWhenQuit) {
+                Text("Keep Selected App when Quit")
+            }
+            Toggle(isOn: $waitForDebugger) {
+                Text("Wait For Debugger")
+            }
+            Toggle(isOn: $sharePrivateDataWithLiveProcess) {
+                Text("Allow Private Data access from LiveProcess")
+            }
+            Toggle(isOn: $disableLiveProcessWatchdog) {
+                Text("Disable LiveProcess watchdog termination")
+            }
+        }
+    }
+
+    private var developerSettingsActionRows: some View {
+        Group {
+            Button {
+                export()
+            } label: {
+                Text("Export Cert")
+            }
+            Button {
+                exportDyld()
+            } label: {
+                Text("Export Dyld")
+            }
+            Button {
+                Task { await nukeSideStore() }
+            } label: {
+                Text("Nuke SideStore")
+            }
+            Button {
+                exportMainBundle()
+            } label: {
+                Text("Export Main Bundle")
+            }
+            Button {
+                resetSymbolOffsets()
+            } label: {
+                Text("Reset Symbol Offsets")
+            }
+            Button {
+                presentFLEXOverlay()
+            } label: {
+                Text("Show FLEX Overlay")
+            }
+            .disabled(NSClassFromString("FLEXManager") == nil)
+        }
     }
 
 '''
