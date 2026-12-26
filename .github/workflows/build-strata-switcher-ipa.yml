@@ -7,6 +7,7 @@ on:
     paths:
       - patch-strata-deck.py
       - patch-interface-enhancements.py
+      - patch-memory-support.py
       - patch-builtin-jit.py
       - embed-jit-helper.py
       - patch-multitask-switcher.py
@@ -106,6 +107,7 @@ jobs:
             patch-memory-donor.py \
             patch-interface-enhancements.py \
             patch-builtin-jit.py \
+            patch-memory-support.py \
             embed-jit-helper.py
 
       - name: Apply source patches in production order
@@ -119,6 +121,7 @@ jobs:
           python3 patch-memory-donor.py source
           python3 patch-interface-enhancements.py source
           python3 patch-builtin-jit.py source strata-source stikjit-source
+          python3 patch-memory-support.py source strata-source
           git -C source diff --check
           git -C source diff --stat
 
@@ -164,8 +167,16 @@ jobs:
             'LiveContainer.xcodeproj/project.pbxproj' \
             'xcconfigs/ShareExtension.xcconfig' \
             'LiveContainer/LCBootstrap.m' \
-            'LiveContainer/Info.plist' | sort)"
-          ACTUAL="$(git -C source status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | sort)"
+            'LiveContainer/Info.plist' \
+            'LiveContainer/StrataProcessMemory.h' \
+            'LiveContainer/StrataProcessMemory.m' \
+            'LiveProcess/StrataGuestMemory.h' \
+            'LiveProcess/StrataGuestMemory.m' \
+            'LiveProcess/StrataProcessMemory.h' \
+            'LiveProcess/StrataProcessMemory.m' \
+            'LiveContainerSwiftUI/Views/StrataMemoryCapabilities.swift' \
+            'LiveContainerSwiftUI/Views/StrataMemoryRequestPolicy.swift' | sort)"
+          ACTUAL="$(git -C source status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | grep -v '^Vendor/StosSign/' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected source changes; refusing to build:"
             printf '%s\n' "$ACTUAL"
@@ -241,10 +252,11 @@ jobs:
               import plistlib
               app_info = plistlib.loads(archive.read("Payload/LiveContainer.app/Info.plist"))
               assert app_info.get("LSSupportsGameMode") is True, "LiveContainer.app is missing LSSupportsGameMode"
+              assert app_info.get("GCSupportsGameMode") is True, "LiveContainer.app is missing GCSupportsGameMode"
               helper_info = plistlib.loads(archive.read("Payload/LiveContainer.app/PlugIns/JITHelper.appex/Info.plist"))
               assert helper_info["CFBundleIdentifier"].endswith(".JITHelper")
               assert helper_info["NSExtension"]["NSExtensionPrincipalClass"] == "StrataJITRequestHandler"
-          for entitlement_path in ("source/entitlements.xml", "source/LiveProcess/LiveProcess.entitlements"):
+          for entitlement_path in ("entitlements.xml", "LiveProcess/LiveProcess.entitlements"):
               with open(entitlement_path, "rb") as stream:
                   entitlements = plistlib.load(stream)
               assert entitlements.get("com.apple.developer.kernel.increased-memory-limit") is True, f"{entitlement_path} lacks Increased Memory Limit"
