@@ -460,12 +460,13 @@ replace_once(
 # Keep grouped settings rows and their scrolling surface fully black in AMOLED mode.
 replace_once(
     settings,
-    '''            .navigationBarTitle("lc.tabView.settings".loc)''',
-    '''            .modifier(LCHideScrollContentBackgroundCompatibility())
-            .listRowBackground(interfaceTheme == "amoled" ? Color.black : Color.clear)
-            .background(interfaceTheme == "amoled" ? Color.black : Color.clear)
+    '''            }
             .navigationBarTitle("lc.tabView.settings".loc)''',
-    "force Settings list rows and scrolling surface to pure black in AMOLED"
+    '''            }
+            .modifier(LCHideScrollContentBackgroundCompatibility())
+            .background(interfaceTheme == "amoled" ? Color.black.ignoresSafeArea() : Color.clear)
+            .navigationBarTitle("lc.tabView.settings".loc)''',
+    "apply AMOLED background to the Form viewport without adding layout insets"
 )
 replace_once(
     settings,
