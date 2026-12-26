@@ -462,9 +462,10 @@ replace_once(
     settings,
     '''            .navigationBarTitle("lc.tabView.settings".loc)''',
     '''            .modifier(LCHideScrollContentBackgroundCompatibility())
+            .listRowBackground(interfaceTheme == "amoled" ? Color.black : Color.clear)
             .background(interfaceTheme == "amoled" ? Color.black : Color.clear)
             .navigationBarTitle("lc.tabView.settings".loc)''',
-    "apply an opaque AMOLED surface to the Settings form"
+    "force Settings list rows and scrolling surface to pure black in AMOLED"
 )
 replace_once(
     settings,
