@@ -58,14 +58,11 @@ def zip_mode(entry: zipfile.ZipInfo) -> int:
     return stat.S_IMODE(entry.external_attr >> 16)
 
 
-def manifest(root: Path, archive: zipfile.ZipFile) -> dict:
+def manifest(archive: zipfile.ZipFile) -> dict:
     result = {}
     for entry in archive.infolist():
-        path = root / entry.filename
-        if entry.is_dir():
-            result[entry.filename] = (None, zip_mode(entry))
-        else:
-            result[entry.filename] = (sha256(path), zip_mode(entry))
+        digest = None if entry.is_dir() else hashlib.sha256(archive.read(entry)).hexdigest()
+        result[entry.filename] = (digest, zip_mode(entry))
     return result
 
 
@@ -196,18 +193,19 @@ def main() -> None:
         with zipfile.ZipFile(ipa) as before_archive, zipfile.ZipFile(output) as after_archive:
             bad = after_archive.testzip()
             require(bad is None, f"Output IPA CRC failure: {bad}")
-            before = manifest(root, before_archive)
-            after = manifest(root, after_archive)
+            before = manifest(before_archive)
+            after = manifest(after_archive)
+            embedded_prefix = f"Payload/{app.name}/{EMBEDDED_RELATIVE}/"
             expected_host = {
                 name: value
                 for name, value in before.items()
-                if not name.startswith(str(EMBEDDED_RELATIVE))
+                if not name.startswith(embedded_prefix)
                 and "/_CodeSignature/" not in name
             }
             actual_host = {
                 name: value
                 for name, value in after.items()
-                if not name.startswith(f"Payload/{app.name}/{EMBEDDED_RELATIVE}")
+                if not name.startswith(embedded_prefix)
                 and "/_CodeSignature/" not in name
             }
             # The packaging operation may only replace SideStoreApp.framework.
