@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - strata-deck-adaptation
+      - strata-home-amoled-grid-speed
     paths:
       - patch-strata-deck.py
       - patch-interface-enhancements.py
+      - patch-home-display-performance.py
       - patch-memory-support.py
       - patch-builtin-jit.py
       - add-memory-entitlement-request.py
@@ -150,6 +152,7 @@ jobs:
             patch-strata-deck.py \
             patch-memory-donor.py \
             patch-interface-enhancements.py \
+            patch-home-display-performance.py \
             patch-builtin-jit.py \
             patch-memory-support.py \
             add-memory-entitlement-request.py \
@@ -168,6 +171,7 @@ jobs:
           python3 patch-strata-deck.py source
           python3 patch-memory-donor.py source
           python3 patch-interface-enhancements.py source
+          python3 patch-home-display-performance.py source
           python3 patch-builtin-jit.py source strata-source stikjit-source
           python3 patch-memory-support.py source strata-source
           git -C source diff --check
