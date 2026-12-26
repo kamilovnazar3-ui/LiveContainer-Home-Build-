@@ -145,7 +145,7 @@ workflows:
             'LiveProcess/StrataGuestMemory.m' \
             'LiveContainerSwiftUI/Views/StrataMemoryCapabilities.swift' \
             'LiveContainerSwiftUI/Views/StrataMemoryRequestPolicy.swift' | sort)"
-          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | grep -v '^Vendor/StosSign/' | sort)"
+          ACTUAL="$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all | sed 's/^...//' | grep -v '^Vendor/StikJIT/StikJIT.xcframework/' | grep -v 'Vendor/StosSign/' | sort)"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Unexpected source changes; refusing to build:"
             printf '%s\n' "$ACTUAL"
