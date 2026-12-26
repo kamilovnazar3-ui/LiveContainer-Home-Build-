@@ -123,7 +123,7 @@ replace_once(
     settings,
     "\n                Section {\n                    Picker(selection: $selected32BitEmulator) {",
     "\n                Section {\n                    NavigationLink(\"Memory and signing permissions\") { StrataMemorySettings() }\n                }\n                Section {\n                    Picker(selection: $selected32BitEmulator) {",
-    "restore Memory and signing permissions in main Settings"
+    "add read-only memory diagnostics to main Settings"
 )
 
 bootstrap = root / "LiveContainer/LCBootstrap.m"
