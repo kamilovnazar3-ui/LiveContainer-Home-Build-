@@ -34,9 +34,10 @@ workflows:
         script: |
           set -euo pipefail
           SIDESTORE_DIR="$CM_BUILD_DIR/sidestore-memoryfix-source"
-          git clone --no-checkout https://github.com/Silverhza/SideStore.git "$SIDESTORE_DIR"
-          git -C "$SIDESTORE_DIR" checkout --detach 3bf63a04d57220482b2280d6cd539d6000b212b0
+          git clone --no-checkout https://github.com/LiveContainer/SideStore.git "$SIDESTORE_DIR"
+          git -C "$SIDESTORE_DIR" checkout --detach 6c257acf15ef95a47759aaf4ff73819d5305d03a
           git -C "$SIDESTORE_DIR" submodule update --init --recursive
+          python3 "$CM_BUILD_DIR/patch-sidestore-memory-fix.py" "$SIDESTORE_DIR"
           test -s "$SIDESTORE_DIR/SideStore/Core/Auth/IncreasedMemoryLimitCapability.swift"
 
       - name: Install build and SideStore packaging tools
@@ -118,6 +119,7 @@ workflows:
             "$CM_BUILD_DIR/patch-memory-support.py" \
             "$CM_BUILD_DIR/add-memory-entitlement-request.py" \
             "$CM_BUILD_DIR/embed-memoryfix-sidestore.py" \
+            "$CM_BUILD_DIR/patch-sidestore-memory-fix.py" \
             "$CM_BUILD_DIR/embed-jit-helper.py"
 
       - name: Apply source patches and validate the reviewed file set
