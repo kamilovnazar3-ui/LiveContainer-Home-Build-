@@ -232,6 +232,78 @@ replace_once(
     "extract Multi-LC settings section"
 )
 
+replace_once(
+    "                if sharedModel.multiLCStatus != 2 {\n                    Section{\n                        if !certificateDataFound {\n                            Button {\n                                Task{ await importCertificate() }\n                            } label: {\n                                Text(\"lc.settings.importCertificate\".loc)\n                            }\n                        } else {\n                            Button {\n                                Task{ await removeCertificate() }\n                            } label: {\n                                Text(\"lc.settings.removeCertificate\".loc)\n                            }\n                        }\n                        if store == .AltStore || store == .SideStore {\n                            Button {\n                                Task{ await importCertificateFromSideStore() }\n                            } label: {\n                                if certificateDataFound {\n                                    Text(\"lc.settings.refreshCertificateFromStore %@\".localizeWithFormat(storeName))\n                                } else {\n                                    Text(\"lc.settings.importCertificateFromStore %@\".localizeWithFormat(storeName))\n                                }\n                            }\n                        }\n                        \n                        NavigationLink {\n                            LCJITLessDiagnoseView()\n                        } label: {\n                            Text(\"lc.settings.jitlessDiagnose\".loc)\n                        }\n\n                    } header: {\n                        Text(\"lc.settings.jitLess\".loc)\n                    } footer: {\n                        Text(\"lc.settings.jitLessDesc\".loc)\n                    }\n                }",
+    "                jitlessCertificateSettingsSection",
+    "extract JIT-less certificate section"
+)
+
+replace_once(
+    "                if #available(iOS 16.1, *) {\n                    Section {\n                        NavigationLink {\n                            LCMultitaskSettingView()\n                        } label: {\n                            Text(\"lc.appBanner.multitask\".loc)\n                        }\n                    } footer: {\n                        Text(\"lc.settings.multitaskDesc\".loc)\n                    }\n                }",
+    "                multitaskSettingsSection",
+    "extract Multitask settings section"
+)
+
+replace_once(
+    "                Section {\n                    if JITEnabler == .SideJITServer || JITEnabler == .JITStreamerEBLegacy {\n                        HStack {\n                            Text(\"lc.settings.JitAddress\".loc)\n                            Spacer()\n                            TextField(JITEnabler == .SideJITServer ? \"http://x.x.x.x:8080\" : \"http://[fd00::]:9172\", text: $sideJITServerAddress)\n                                .multilineTextAlignment(.trailing)\n                        }\n                    }\n                    if JITEnabler == .SideJITServer {\n                        HStack {\n                            Text(\"lc.settings.JitUDID\".loc)\n                            Spacer()\n                            TextField(\"\", text: $deviceUDID)\n                                .multilineTextAlignment(.trailing)\n                        }\n                    }\n                    Picker(selection: $JITEnabler) {\n                        ForEach(JITEnablerType.allCases) { enablerType in\n                            Text(enablerType.displayName).tag(enablerType)\n                        }\n                    } label: {\n                        Text(\"lc.settings.jitEnabler\".loc)\n                    }\n                    builtInJITSettingsRow\n\n                } header: {\n                    Text(\"JIT\")\n                } footer: {\n                    Text(\"lc.settings.JitDesc\".loc)\n                }",
+    "                jitProviderSettingsSection",
+    "extract JIT provider section"
+)
+
+replace_once(
+    "                Section {\n                    Picker(selection: $selected32BitEmulator) {\n                        ForEach(sharedModel.arm32EmuApps, id: \\.self) { app in\n                            Text(\"lc.common.none\".loc).tag(\"\")\n                            Text(app.appInfo.displayName()).tag(app.appInfo.relativeBundlePath!)\n                        }\n                    } label: {\n                        Text(\"lc.settings.selected32BitEmulator\".loc)\n                    }\n                }",
+    "                emulatorSettingsSection",
+    "extract 32-bit emulator section"
+)
+
+replace_once(
+    "                Section{\n                    Toggle(isOn: $frameShortIcon) {\n                        Text(\"lc.settings.FrameIcon\".loc)\n                    }\n                } header: {\n                    Text(\"lc.common.miscellaneous\".loc)\n                } footer: {\n                    Text(\"lc.settings.FrameIconDesc\".loc)\n                }",
+    "                frameIconSettingsSection",
+    "extract Frame icon section"
+)
+
+replace_once(
+    "                Section {\n                    Toggle(isOn: $silentSwitchApp) {\n                        Text(\"lc.settings.silentSwitchApp\".loc)\n                    }\n                } footer: {\n                    Text(\"lc.settings.silentSwitchAppDesc\".loc)\n                }",
+    "                silentSwitchAppSettingsSection",
+    "extract Silent app switching section"
+)
+
+replace_once(
+    "                Section {\n                    Toggle(isOn: $silentOpenWebPage) {\n                        Text(\"lc.settings.silentOpenWebPage\".loc)\n                    }\n                } footer: {\n                    Text(\"lc.settings.silentOpenWebPageDesc\".loc)\n                }",
+    "                silentOpenWebPageSettingsSection",
+    "extract Silent web opening section"
+)
+
+replace_once(
+    "                if sharedModel.isHiddenAppUnlocked {\n                    Section {\n                        Toggle(isOn: $strictHiding) {\n                            Text(\"lc.settings.strictHiding\".loc)\n                        }\n                    } footer: {\n                        Text(\"lc.settings.strictHidingDesc\".loc)\n                    }\n                }",
+    "                strictHidingSettingsSection",
+    "extract Strict hiding section"
+)
+
+replace_once(
+    "                Section {\n                    Toggle(isOn: $dontSignApp) {\n                        Text(\"lc.settings.dontSign\".loc)\n                    }\n                } footer: {\n                    Text(\"lc.settings.dontSignDesc\".loc)\n                }",
+    "                dontSignSettingsSection",
+    "extract Do not sign section"
+)
+
+replace_once(
+    "                Section {\n                    Button {\n                        clearNotifications()\n                    } label: {\n                        Text(\"lc.settings.clearNotifications\".loc)\n                    }\n                }",
+    "                clearNotificationsSettingsSection",
+    "extract Clear notifications section"
+)
+
+replace_once(
+    "                Section {\n                    if sharedModel.multiLCStatus != 2 {\n                        NavigationLink {\n                            LCStorageManagementView()\n                        } label: {\n                            Text(\"lc.settings.storageManagement\".loc)\n                        }\n                    }\n                    NavigationLink {\n                        LCDataManagementView()\n                    } label: {\n                        Text(\"lc.settings.dataManagement\".loc)\n                    }\n                }",
+    "                dataManagementSettingsSection",
+    "extract Storage and data management section"
+)
+
+replace_once(
+    "                Section {\n                    HStack {\n                        Image(\"GitHub\")\n                        Button(\"LiveContainer/LiveContainer\") {\n                            openGitHub()\n                        }\n                    }\n                    HStack {\n                        Image(\"Twitter\")\n                        Button(\"khanhduytran0\") {\n                            openTwitter()\n                        }\n                    }\n                    HStack {\n                        Image(\"GitHub\")\n                        Button(\"Huge_Black\") {\n                            openGitHub2()\n                        }\n                    }\n                } header: {\n                    Text(\"lc.settings.about\".loc)\n                } footer: {\n                    Text(\"lc.settings.warning\".loc)\n                }",
+    "                aboutSettingsSection",
+    "extract About section"
+)
+
 properties = r'''
     @ViewBuilder
     private var sideStoreLauncherSection: some View {
@@ -336,6 +408,217 @@ properties = r'''
     private var multiLCManagementSection: some View {
         if (store != .Unknown && store != .ADP) || LCUtils.isAppGroupAltStoreLike() {
             LCMultiLCSettingsSection(multiLCStatus: sharedModel.multiLCStatus)
+        }
+    }
+
+    @ViewBuilder
+    private var jitlessCertificateSettingsSection: some View {
+        if sharedModel.multiLCStatus != 2 {
+            Section {
+                if !certificateDataFound {
+                    Button {
+                        Task { await importCertificate() }
+                    } label: {
+                        Text("lc.settings.importCertificate".loc)
+                    }
+                } else {
+                    Button {
+                        Task { await removeCertificate() }
+                    } label: {
+                        Text("lc.settings.removeCertificate".loc)
+                    }
+                }
+                if store == .AltStore || store == .SideStore {
+                    Button {
+                        Task { await importCertificateFromSideStore() }
+                    } label: {
+                        if certificateDataFound {
+                            Text("lc.settings.refreshCertificateFromStore %@".localizeWithFormat(storeName))
+                        } else {
+                            Text("lc.settings.importCertificateFromStore %@".localizeWithFormat(storeName))
+                        }
+                    }
+                }
+                NavigationLink {
+                    LCJITLessDiagnoseView()
+                } label: {
+                    Text("lc.settings.jitlessDiagnose".loc)
+                }
+            } header: {
+                Text("lc.settings.jitLess".loc)
+            } footer: {
+                Text("lc.settings.jitLessDesc".loc)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var multitaskSettingsSection: some View {
+        if #available(iOS 16.1, *) {
+            Section {
+                NavigationLink {
+                    LCMultitaskSettingView()
+                } label: {
+                    Text("lc.appBanner.multitask".loc)
+                }
+            } footer: {
+                Text("lc.settings.multitaskDesc".loc)
+            }
+        }
+    }
+
+    private var jitProviderSettingsSection: some View {
+        Section {
+            if JITEnabler == .SideJITServer || JITEnabler == .JITStreamerEBLegacy {
+                HStack {
+                    Text("lc.settings.JitAddress".loc)
+                    Spacer()
+                    TextField(JITEnabler == .SideJITServer ? "http://x.x.x.x:8080" : "http://[fd00::]:9172", text: $sideJITServerAddress)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            if JITEnabler == .SideJITServer {
+                HStack {
+                    Text("lc.settings.JitUDID".loc)
+                    Spacer()
+                    TextField("", text: $deviceUDID)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            Picker(selection: $JITEnabler) {
+                ForEach(JITEnablerType.allCases) { enablerType in
+                    Text(enablerType.displayName).tag(enablerType)
+                }
+            } label: {
+                Text("lc.settings.jitEnabler".loc)
+            }
+            builtInJITSettingsRow
+        } header: {
+            Text("JIT")
+        } footer: {
+            Text("lc.settings.JitDesc".loc)
+        }
+    }
+
+    private var emulatorSettingsSection: some View {
+        Section {
+            Picker(selection: $selected32BitEmulator) {
+                ForEach(sharedModel.arm32EmuApps, id: \.self) { app in
+                    Text("lc.common.none".loc).tag("")
+                    Text(app.appInfo.displayName()).tag(app.appInfo.relativeBundlePath!)
+                }
+            } label: {
+                Text("lc.settings.selected32BitEmulator".loc)
+            }
+        }
+    }
+
+    private var frameIconSettingsSection: some View {
+        Section {
+            Toggle(isOn: $frameShortIcon) {
+                Text("lc.settings.FrameIcon".loc)
+            }
+        } header: {
+            Text("lc.common.miscellaneous".loc)
+        } footer: {
+            Text("lc.settings.FrameIconDesc".loc)
+        }
+    }
+
+    private var silentSwitchAppSettingsSection: some View {
+        Section {
+            Toggle(isOn: $silentSwitchApp) {
+                Text("lc.settings.silentSwitchApp".loc)
+            }
+        } footer: {
+            Text("lc.settings.silentSwitchAppDesc".loc)
+        }
+    }
+
+    private var silentOpenWebPageSettingsSection: some View {
+        Section {
+            Toggle(isOn: $silentOpenWebPage) {
+                Text("lc.settings.silentOpenWebPage".loc)
+            }
+        } footer: {
+            Text("lc.settings.silentOpenWebPageDesc".loc)
+        }
+    }
+
+    @ViewBuilder
+    private var strictHidingSettingsSection: some View {
+        if sharedModel.isHiddenAppUnlocked {
+            Section {
+                Toggle(isOn: $strictHiding) {
+                    Text("lc.settings.strictHiding".loc)
+                }
+            } footer: {
+                Text("lc.settings.strictHidingDesc".loc)
+            }
+        }
+    }
+
+    private var dontSignSettingsSection: some View {
+        Section {
+            Toggle(isOn: $dontSignApp) {
+                Text("lc.settings.dontSign".loc)
+            }
+        } footer: {
+            Text("lc.settings.dontSignDesc".loc)
+        }
+    }
+
+    private var clearNotificationsSettingsSection: some View {
+        Section {
+            Button {
+                clearNotifications()
+            } label: {
+                Text("lc.settings.clearNotifications".loc)
+            }
+        }
+    }
+
+    private var dataManagementSettingsSection: some View {
+        Section {
+            if sharedModel.multiLCStatus != 2 {
+                NavigationLink {
+                    LCStorageManagementView()
+                } label: {
+                    Text("lc.settings.storageManagement".loc)
+                }
+            }
+            NavigationLink {
+                LCDataManagementView()
+            } label: {
+                Text("lc.settings.dataManagement".loc)
+            }
+        }
+    }
+
+    private var aboutSettingsSection: some View {
+        Section {
+            HStack {
+                Image("GitHub")
+                Button("LiveContainer/LiveContainer") {
+                    openGitHub()
+                }
+            }
+            HStack {
+                Image("Twitter")
+                Button("khanhduytran0") {
+                    openTwitter()
+                }
+            }
+            HStack {
+                Image("GitHub")
+                Button("Huge_Black") {
+                    openGitHub2()
+                }
+            }
+        } header: {
+            Text("lc.settings.about".loc)
+        } footer: {
+            Text("lc.settings.warning".loc)
         }
     }
 
