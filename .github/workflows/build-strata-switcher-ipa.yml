@@ -9,7 +9,8 @@ on:
       - patch-interface-enhancements.py
       - patch-memory-support.py
       - patch-builtin-jit.py
-      - embed-jit-helper.py
+      - add-memory-entitlement-request.py \
+            embed-jit-helper.py
       - patch-multitask-switcher.py
       - patch-switcher-polish.py
       - .github/workflows/build-strata-switcher-ipa.yml
@@ -216,6 +217,7 @@ jobs:
           export archive_path="$ARCHIVE_PATH"
           sh .github/build_github.sh
           test -s "LiveContainer+SideStore.ipa"
+          python3 ../add-memory-entitlement-request.py "LiveContainer+SideStore.ipa"
           python3 ../embed-jit-helper.py "LiveContainer+SideStore.ipa"
           unzip -t "LiveContainer+SideStore-JITHelper.ipa" | tail -n 2
           mv "LiveContainer+SideStore-JITHelper.ipa" "LiveContainer+SideStore.ipa"
