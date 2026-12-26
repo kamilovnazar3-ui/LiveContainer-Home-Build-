@@ -240,6 +240,7 @@ struct StrataMemorySettings: View {
 print("Installed read-only memory diagnostics; removed the in-app Apple capability sign-in flow.")
 
 # LiveContainer's host target uses an explicit PBXGroup, so register its sampler.
+project_path = root / "LiveContainer.xcodeproj/project.pbxproj"
 project = project_path.read_text()
 if "A20000000000000000000001 /* StrataProcessMemory.m in Sources */" not in project:
     build_file = "\t\tA20000000000000000000001 /* StrataProcessMemory.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* StrataProcessMemory.m */; };\n"
