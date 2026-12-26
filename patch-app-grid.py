@@ -92,6 +92,7 @@ replace_once(
                             }
                         }
                         .tabViewStyle(.page(indexDisplayMode: .never))
+                        .environment(\.layoutDirection, .leftToRight)
                         .frame(maxWidth: .infinity)
                         .frame(height: 600)
                         .onChange(of: filteredApps) { _ in homePage = 0 }
