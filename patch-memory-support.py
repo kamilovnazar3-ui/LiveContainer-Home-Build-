@@ -122,7 +122,7 @@ settings = root / "LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift"
 replace_once(
     settings,
     "\n                Section {\n                    Picker(selection: $selected32BitEmulator) {",
-    "\n                Section {\n                    NavigationLink(\"Memory and signing permissions\") { StrataMemorySettings() }\n                }\n                Section {\n                    Picker(selection: $selected32BitEmulator) {",
+    "\n                Section {\n                    NavigationLink(\"Memory diagnostics\") { StrataMemorySettings() }\n                }\n                Section {\n                    Picker(selection: $selected32BitEmulator) {",
     "add read-only memory diagnostics to main Settings"
 )
 
