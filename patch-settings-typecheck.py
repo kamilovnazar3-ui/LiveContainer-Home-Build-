@@ -820,7 +820,7 @@ private struct LCSettingsDeveloperActionRows: View {
 }
 """
 
-settings.write_text(settings.read_text() + "\\n\\n" + helper_views)
+settings.write_text(settings.read_text() + "\n\n" + helper_views)
 print("Added isolated Developer Settings view components.")
 
 if "private struct LCSettingsStatusAlertModifier: ViewModifier" in settings.read_text():
