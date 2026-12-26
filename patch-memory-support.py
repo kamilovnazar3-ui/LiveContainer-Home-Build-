@@ -206,7 +206,7 @@ if "A15000000000000000000000 /* StosSign */" not in project:
     if phase_start < 0 or phase_end < 0:
         raise SystemExit("Could not locate LiveContainerSwiftUI framework phase.")
     phase = project[phase_start:phase_end]
-    phase_anchor = "\t\t\t\t174140D62D9C176F00F3F928 /* libarchive.tbd in Frameworks */ ,\n"
+    phase_anchor = "\t\t\t\t174140D62D9C176F00F3F928 /* libarchive.tbd in Frameworks */,\n"
     phase_add = """\t\t\t\tA15000000000000000000013 /* StosSign_Common in Frameworks */,
 \t\t\t\tA15000000000000000000012 /* StosSign_Anisette in Frameworks */,
 \t\t\t\tA15000000000000000000011 /* StosSign_Auth in Frameworks */,
