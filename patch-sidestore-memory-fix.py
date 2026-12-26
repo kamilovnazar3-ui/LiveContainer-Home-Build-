@@ -182,13 +182,13 @@ replace_once(
 replace_once(
     profiles,
     '''        let profile = try await DeveloperPortalProxy.shared.downloadProvisioningProfile(for: groupAppID, deviceType: DeveloperPortalProxy.currentDeviceType, team: team)
-        self.debugLog("[FetchProvisioningProfiles] Provisioning profile fetched for \\(groupAppID.bundleIdentifier) (Name: \\(profile.name), Expiration: \\(String(describing: profile.expirationDate)))")''',
+        self.debugLog("[FetchProvisioningProfiles] Provisioning profile fetched for \(groupAppID.bundleIdentifier) (Name: \(profile.name), Expiration: \(String(describing: profile.expirationDate)))")''',
     '''        let profile = try await DeveloperPortalProxy.shared.downloadProvisioningProfile(for: groupAppID, deviceType: DeveloperPortalProxy.currentDeviceType, team: team)
         if requiresIncreasedMemoryLimit,
            profile.entitlements[.increasedMemoryLimit] as? Bool != true {
-            throw OperationError.invalidApp(reason: "Apple's provisioning profile for '\\(groupAppID.bundleIdentifier)' does not authorize Increased Memory Limit. Signing would drop the requested entitlement.")
+            throw OperationError.invalidApp(reason: "Apple's provisioning profile for '\(groupAppID.bundleIdentifier)' does not authorize Increased Memory Limit. Signing would drop the requested entitlement.")
         }
-        self.debugLog("[FetchProvisioningProfiles] Provisioning profile fetched for \\(groupAppID.bundleIdentifier) (Name: \\(profile.name), Expiration: \\(String(describing: profile.expirationDate)))")''',
+        self.debugLog("[FetchProvisioningProfiles] Provisioning profile fetched for \(groupAppID.bundleIdentifier) (Name: \(profile.name), Expiration: \(String(describing: profile.expirationDate)))")''',
     "reject provisioning profiles that do not authorize Increased Memory Limit"
 )
 
