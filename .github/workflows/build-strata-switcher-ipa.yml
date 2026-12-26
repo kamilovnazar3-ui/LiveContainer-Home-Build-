@@ -12,6 +12,7 @@ on:
       - add-memory-entitlement-request.py
       - embed-memoryfix-sidestore.py
       - patch-sidestore-memory-fix.py
+      - package-standalone-sidestore.py
       - embed-jit-helper.py
       - patch-multitask-switcher.py
       - patch-switcher-polish.py
@@ -114,6 +115,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SIDESTORE_APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$SIDESTORE_APP/Info.plist"
           ditto "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore.app"
+          python3 package-standalone-sidestore.py "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore-MemoryFix.ipa"
 
       - name: Build the pinned StikJIT XCFramework
         run: |
@@ -153,6 +155,7 @@ jobs:
             add-memory-entitlement-request.py \
             embed-memoryfix-sidestore.py \
             patch-sidestore-memory-fix.py \
+            package-standalone-sidestore.py \
             embed-jit-helper.py
 
       - name: Apply source patches in production order
@@ -315,6 +318,7 @@ jobs:
           name: LiveContainer-StrataDeck-BuiltInJIT-SideStore-${{ github.run_number }}
           path: |
             source/LiveContainer+SideStore.ipa
+            output/sidestore-memoryfix/SideStore-MemoryFix.ipa
             source/build-xcodebuild.log
           if-no-files-found: error
           retention-days: 14
