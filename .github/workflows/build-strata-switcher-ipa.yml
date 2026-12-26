@@ -10,6 +10,7 @@ on:
       - patch-memory-support.py
       - patch-builtin-jit.py
       - add-memory-entitlement-request.py
+      - embed-memoryfix-sidestore.py
       - embed-jit-helper.py
       - patch-multitask-switcher.py
       - patch-switcher-polish.py
@@ -45,6 +46,14 @@ jobs:
           path: source
           submodules: recursive
 
+      - name: Checkout pinned SideStore Increased Memory Limit fix
+        uses: actions/checkout@v4
+        with:
+          repository: Silverhza/SideStore
+          ref: 3bf63a04d57220482b2280d6cd539d6000b212b0
+          path: sidestore-memoryfix-source
+          submodules: recursive
+
       - name: Checkout pinned Strata Built-in JIT coordinator
         uses: actions/checkout@v4
         with:
@@ -73,6 +82,35 @@ jobs:
             https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
           chmod +x dylibify
           sudo mv dylibify /usr/local/bin/dylibify
+
+      - name: Build SideStore with Increased Memory Limit provisioning fix
+        run: |
+          set -euo pipefail
+          OUTPUT_DIR="$GITHUB_WORKSPACE/output/sidestore-memoryfix"
+          mkdir -p "$OUTPUT_DIR/DerivedData" "$OUTPUT_DIR/SourcePackages"
+          cd sidestore-memoryfix-source
+          xcodebuild archive \
+            -project AltStore.xcodeproj \
+            -scheme SideStore \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$OUTPUT_DIR/SideStore-memoryfix.xcarchive" \
+            -derivedDataPath "$OUTPUT_DIR/DerivedData" \
+            -clonedSourcePackagesDirPath "$OUTPUT_DIR/SourcePackages" \
+            -skipPackageUpdates \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM=XYZ0123456 \
+            ORG_IDENTIFIER=com.SideStore \
+            MARKETING_VERSION=0.7.0-memoryfix
+          SIDESTORE_APP="$OUTPUT_DIR/SideStore-memoryfix.xcarchive/Products/Applications/SideStore.app"
+          test -s "$SIDESTORE_APP/SideStore"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SIDESTORE_APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$SIDESTORE_APP/Info.plist"
+          ditto "$SIDESTORE_APP" "$OUTPUT_DIR/SideStore.app"
 
       - name: Build the pinned StikJIT XCFramework
         run: |
@@ -110,6 +148,7 @@ jobs:
             patch-builtin-jit.py \
             patch-memory-support.py \
             add-memory-entitlement-request.py \
+            embed-memoryfix-sidestore.py \
             embed-jit-helper.py
 
       - name: Apply source patches in production order
@@ -219,6 +258,7 @@ jobs:
           sh .github/build_github.sh
           test -s "LiveContainer+SideStore.ipa"
           python3 ../add-memory-entitlement-request.py "LiveContainer+SideStore.ipa"
+          python3 ../embed-memoryfix-sidestore.py "$GITHUB_WORKSPACE/output/sidestore-memoryfix/SideStore.app" "LiveContainer+SideStore.ipa"
           python3 ../embed-jit-helper.py "LiveContainer+SideStore.ipa"
           python3 ../add-memory-entitlement-request.py "LiveContainer+SideStore-JITHelper.ipa" --verify-only
           unzip -t "LiveContainer+SideStore-JITHelper.ipa" | tail -n 2
