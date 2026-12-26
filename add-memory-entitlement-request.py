@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Embed an explicit Increased Memory Limit request into the unsigned IPA binaries.
+"""Embed and verify Increased Memory Limit requests in the unsigned LiveContainer IPA.
 
-Xcode archive is produced with CODE_SIGNING_ALLOWED=NO. The source .entitlements
-files alone are not visible to a sideloader that inspects the Mach-O signature.
-This adds a minimal ad-hoc entitlement request to the host and LiveProcess
-executables. The sideloader must replace that ad-hoc signature with the user's
-provisioning profile at install time.
+The archive is made with CODE_SIGNING_ALLOWED=NO. Source entitlement files alone
+are not visible to sideloaders that inspect Mach-O signatures. This helper adds
+a minimal ad-hoc request to the host and LiveProcess executables. The sideloader
+must replace those ad-hoc signatures with the user's provisioning profile.
 """
 from pathlib import Path
 import os
@@ -19,49 +18,63 @@ import zipfile
 KEY = "com.apple.developer.kernel.increased-memory-limit"
 
 
-def run_ldid(binary: Path, entitlements_file: Path) -> None:
-    # Preserve any existing ad-hoc entitlement requests, adding only this key.
-    existing = {}
-    extracted = subprocess.run(
+def read_entitlements(binary: Path, required: bool = True) -> dict:
+    result = subprocess.run(
         ["ldid", "-e", str(binary)],
         check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
-    if extracted.returncode == 0 and extracted.stdout.strip():
-        try:
-            value = plistlib.loads(extracted.stdout)
-            if isinstance(value, dict):
-                existing.update(value)
-        except Exception as error:
-            raise SystemExit(f"Cannot parse existing entitlements from {binary}: {error}")
+    if result.returncode != 0:
+        if required:
+            detail = result.stderr.decode("utf-8", errors="replace").strip()
+            raise SystemExit(f"ldid could not read entitlements from {binary}: {detail}")
+        return {}
+    if not result.stdout.strip():
+        if required:
+            raise SystemExit(f"ldid returned no entitlements for {binary}")
+        return {}
+    try:
+        value = plistlib.loads(result.stdout)
+    except Exception as error:
+        raise SystemExit(f"Cannot parse entitlements from {binary}: {error}")
+    if not isinstance(value, dict):
+        raise SystemExit(f"Entitlements for {binary} are not a dictionary")
+    return value
 
-    existing[KEY] = True
+
+def verify_request(binary: Path) -> None:
+    entitlements = read_entitlements(binary)
+    if entitlements.get(KEY) is not True:
+        raise SystemExit(f"{binary} does not carry {KEY}=true")
+    print(f"PASS: {KEY}=true in {binary.name}")
+
+
+def add_request(binary: Path, entitlements_file: Path) -> None:
+    # Preserve any existing ad-hoc entitlement requests.
+    entitlements = read_entitlements(binary, required=False)
+    entitlements[KEY] = True
     with entitlements_file.open("wb") as stream:
-        plistlib.dump(existing, stream, fmt=plistlib.FMT_XML, sort_keys=True)
+        plistlib.dump(entitlements, stream, fmt=plistlib.FMT_XML, sort_keys=True)
 
-    subprocess.run(
+    result = subprocess.run(
         ["ldid", "-S" + str(entitlements_file), str(binary)],
-        check=True,
+        check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
-
-    verified = subprocess.run(
-        ["ldid", "-e", str(binary)],
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    result = plistlib.loads(verified.stdout)
-    if not isinstance(result, dict) or result.get(KEY) is not True:
-        raise SystemExit(f"{binary} does not carry {KEY}=true after ldid signing")
-    print(f"PASS: embedded {KEY}=true in {binary.relative_to(binary.parents[2])}")
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise SystemExit(f"ldid could not sign {binary}: {detail}")
+    verify_request(binary)
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: add-memory-entitlement-request.py <LiveContainer IPA>")
+    verify_only = len(sys.argv) == 3 and sys.argv[2] == "--verify-only"
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and not verify_only):
+        raise SystemExit(
+            "usage: add-memory-entitlement-request.py <LiveContainer IPA> [--verify-only]"
+        )
 
     ipa = Path(sys.argv[1]).resolve()
     if not ipa.is_file():
@@ -103,9 +116,15 @@ def main() -> None:
             if not binary.is_file():
                 raise SystemExit(f"Required executable is missing: {binary}")
 
+        if verify_only:
+            verify_request(host_binary)
+            verify_request(guest_binary)
+            print(f"PASS: final IPA contains both memory entitlement requests: {ipa.name}")
+            return
+
         entitlements_file = root / "memory-request.entitlements"
-        run_ldid(host_binary, entitlements_file)
-        run_ldid(guest_binary, entitlements_file)
+        add_request(host_binary, entitlements_file)
+        add_request(guest_binary, entitlements_file)
 
         output = ipa.with_name(ipa.stem + "-memory-request" + ipa.suffix)
         if output.exists():
@@ -121,7 +140,7 @@ def main() -> None:
                 raise SystemExit(f"Output IPA CRC failure: {bad}")
         os.replace(output, ipa)
 
-    print(f"PASS: host and LiveProcess entitlement requests embedded in {ipa.name}")
+    print(f"PASS: host and LiveProcess memory entitlement requests embedded in {ipa.name}")
 
 
 if __name__ == "__main__":
