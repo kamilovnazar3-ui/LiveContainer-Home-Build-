@@ -712,3 +712,68 @@ if "private struct LCSettingsStatusAlertModifier: ViewModifier" in settings.read
 settings.write_text(settings.read_text() + "\n\nprivate struct LCSettingsStatusAlertModifier: ViewModifier {\n    @Binding var errorPresented: Bool\n    let errorMessage: String\n    @Binding var successPresented: Bool\n    let successMessage: String\n\n    func body(content: Content) -> some View {\n        content\n            .alert(\"lc.common.error\".loc, isPresented: $errorPresented) {\n            } message: {\n                Text(errorMessage)\n            }\n            .alert(\"lc.common.success\".loc, isPresented: $successPresented) {\n            } message: {\n                Text(successMessage)\n            }\n    }\n}\n\nprivate struct LCSettingsCertificateAlertModifier: ViewModifier {\n    @Binding var importPresented: Bool\n    @Binding var removePresented: Bool\n    @Binding var builtInStorePresented: Bool\n\n    let onImportConfirm: () -> Void\n    let onImportCancel: () -> Void\n    let onRemoveConfirm: () -> Void\n    let onRemoveCancel: () -> Void\n    let onBuiltInStoreConfirm: () -> Void\n    let onBuiltInStoreCancel: () -> Void\n\n    func body(content: Content) -> some View {\n        content\n            .alert(\"lc.settings.importCertificate\".loc, isPresented: $importPresented) {\n                Button(action: onImportConfirm) {\n                    Text(\"lc.common.ok\".loc)\n                }\n                Button(\"lc.common.cancel\".loc, role: .cancel, action: onImportCancel)\n            } message: {\n                Text(\"lc.settings.importCertificateDesc\".loc)\n            }\n            .alert(\"lc.settings.removeCertificate\".loc, isPresented: $removePresented) {\n                Button(role: .destructive, action: onRemoveConfirm) {\n                    Text(\"lc.common.ok\".loc)\n                }\n                Button(\"lc.common.cancel\".loc, role: .cancel, action: onRemoveCancel)\n            } message: {\n                Text(\"lc.settings.removeCertificateDesc\".loc)\n            }\n            .alert(\"lc.settings.importCertFromBuiltinSideStore\".loc, isPresented: $builtInStorePresented) {\n                Button(action: onBuiltInStoreConfirm) {\n                    Text(\"lc.common.ok\".loc)\n                }\n                Button(\"lc.common.cancel\".loc, role: .cancel, action: onBuiltInStoreCancel)\n            } message: {\n                Text(\"lc.settings.importCertFromBuiltinSideStoreDesc\".loc)\n            }\n    }\n}\n\nprivate struct LCSettingsCertificateImportModifier: ViewModifier {\n    @Binding var fileImporterPresented: Bool\n    let onFileSelected: ([URL]) -> Void\n    let onFileDismissed: () -> Void\n    @Binding var passwordPresented: Bool\n    @Binding var password: String\n    let onPasswordEntered: (String?) -> Void\n    let onPasswordCancelled: () -> Void\n\n    func body(content: Content) -> some View {\n        content\n            .betterFileImporter(\n                isPresented: $fileImporterPresented,\n                types: [.p12],\n                multiple: false,\n                callback: onFileSelected,\n                onDismiss: onFileDismissed\n            )\n            .textFieldAlert(\n                isPresented: $passwordPresented,\n                title: \"lc.settings.importCertificateInputPassword\".loc,\n                text: $password,\n                placeholder: \"\",\n                action: onPasswordEntered,\n                actionCancel: { _ in onPasswordCancelled() }\n            )\n    }\n}\n")
 
 print("Settings result-builder decomposition completed.")
+
+# Fail before xcodebuild if any complex Form section was left embedded in LCSettingsView.body.
+final_source = settings.read_text()
+form_start = final_source.find("            Form {")
+form_end = final_source.find('            .navigationBarTitle("lc.tabView.settings".loc)', form_start)
+if form_start < 0 or form_end < 0:
+    raise SystemExit("Settings preflight: could not locate the main Form body and its navigation title.")
+form_body = final_source[form_start:form_end]
+
+required_form_items = (
+    "sideStoreLauncherSection",
+    "homeScreenSettingsSection",
+    "jitlessCertificateSettingsSection",
+    "multiLCManagementSection",
+    "multitaskSettingsSection",
+    "jitProviderSettingsSection",
+    "memoryDiagnosticsSection",
+    "emulatorSettingsSection",
+    "appearanceSettingsSection",
+    "frameIconSettingsSection",
+    "silentSwitchAppSettingsSection",
+    "silentOpenWebPageSettingsSection",
+    "strictHidingSettingsSection",
+    "dontSignSettingsSection",
+    "clearNotificationsSettingsSection",
+    "dataManagementSettingsSection",
+    "aboutSettingsSection",
+    "versionInfoRow",
+    "developerSettingsSection",
+)
+for item in required_form_items:
+    if form_body.count(item) != 1:
+        raise SystemExit(f"Settings preflight: expected exactly one Form reference to {item}, found {form_body.count(item)}.")
+
+if "Section {" in form_body or "Section{" in form_body:
+    raise SystemExit("Settings preflight: a raw Section remains inside the main Form builder.")
+
+required_helper_types = (
+    "private struct LCMultiLCSettingsSection: View",
+    "private struct LCSettingsDeveloperSection: View",
+    "private struct LCSettingsDeveloperToggleRows: View",
+    "private struct LCSettingsDeveloperActionRows: View",
+    "private struct LCSettingsStatusAlertModifier: ViewModifier",
+    "private struct LCSettingsCertificateAlertModifier: ViewModifier",
+    "private struct LCSettingsCertificateImportModifier: ViewModifier",
+)
+for helper in required_helper_types:
+    if final_source.count(helper) != 1:
+        raise SystemExit(f"Settings preflight: expected exactly one declaration of {helper}.")
+
+if "let onPasswordEntered: (String?) -> Void" not in final_source:
+    raise SystemExit("Settings preflight: certificate password callback must accept String?.")
+if "let onPasswordEntered: (String) -> Void" in final_source:
+    raise SystemExit("Settings preflight: stale non-optional certificate password callback remains.")
+
+for modifier in (
+    "LCSettingsStatusAlertModifier",
+    "LCSettingsCertificateAlertModifier",
+    "LCSettingsCertificateImportModifier",
+):
+    if final_source.count(f".modifier({modifier}(") != 1:
+        raise SystemExit(f"Settings preflight: expected exactly one application of {modifier}.")
+
+print("PASS: Settings Form is decomposed into independent sections; helper views and certificate callback signatures are consistent.")
+
