@@ -206,7 +206,7 @@ if "A15000000000000000000000 /* StosSign */" not in project:
     if phase_start < 0 or phase_end < 0:
         raise SystemExit("Could not locate LiveContainerSwiftUI framework phase.")
     phase = project[phase_start:phase_end]
-    phase_anchor = "\t\t\trunOnlyForDeploymentPostprocessing = 0;"
+    phase_anchor = "\t\t\t\t174140D62D9C176F00F3F928 /* libarchive.tbd in Frameworks */ ,\n"
     phase_add = """\t\t\t\tA15000000000000000000013 /* StosSign_Common in Frameworks */,
 \t\t\t\tA15000000000000000000012 /* StosSign_Anisette in Frameworks */,
 \t\t\t\tA15000000000000000000011 /* StosSign_Auth in Frameworks */,
@@ -214,7 +214,7 @@ if "A15000000000000000000000 /* StosSign */" not in project:
 """
     if phase.count(phase_anchor) != 1:
         raise SystemExit("Unexpected LiveContainerSwiftUI framework phase layout.")
-    phase = phase.replace(phase_anchor, phase_add + phase_anchor, 1)
+    phase = phase.replace(phase_anchor, phase_anchor + phase_add, 1)
     project = project[:phase_start] + phase + project[phase_end:]
 
     target_marker = "17413FB42D9C0BAE00F3F928 /* LiveContainerSwiftUI */ = {"
