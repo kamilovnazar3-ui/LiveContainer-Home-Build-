@@ -341,7 +341,9 @@ workflows:
           set -euo pipefail
           FRAMEWORK_BIN="$CM_BUILD_DIR/output/archive.xcarchive/Products/Applications/LiveContainer.app/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI"
           test -s "$FRAMEWORK_BIN"
-          if xcrun nm -a "$FRAMEWORK_BIN" | grep -F 'MultitaskRelaunchManager'; then
+          SYMBOLS="$CM_BUILD_DIR/output/livecontainer-swiftui-symbols.txt"
+          xcrun nm -a "$FRAMEWORK_BIN" > "$SYMBOLS"
+          if grep -F 'MultitaskRelaunchManager' "$SYMBOLS"; then
             echo "FAIL: stale MultitaskRelaunchManager symbols are present in the compiled framework."
             exit 1
           fi
