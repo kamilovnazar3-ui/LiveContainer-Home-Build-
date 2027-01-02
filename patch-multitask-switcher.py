@@ -1364,7 +1364,7 @@ replacement = r'''private func scheduleMultitaskRelaunch(bundleId: String, dataU
 
     // UserDefaults supplies process-shared deduplication without Swift static
     // storage (and therefore without a new dispatch_once token).
-    let pendingKey = "Nexora.MultitaskRelaunchPending.\\(bundleId)#\\(dataUUID)"
+    let pendingKey = "Nexora.MultitaskRelaunchPending.\(bundleId)#\(dataUUID)"
     let now = Date().timeIntervalSince1970
     let previous = defaults.object(forKey: pendingKey) as? Double ?? 0
     guard now - previous > 10 else { return }
