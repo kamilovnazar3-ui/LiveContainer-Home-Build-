@@ -1362,7 +1362,20 @@ replacement = r'''private func scheduleMultitaskRelaunch(bundleId: String, dataU
           multitaskMode == .virtualWindow,
           !isManualTermination else { return }
 
+    // UserDefaults supplies process-shared deduplication without Swift static
+    // storage (and therefore without a new dispatch_once token).
+    let pendingKey = "Nexora.MultitaskRelaunchPending.\\(bundleId)#\\(dataUUID)"
+    let now = Date().timeIntervalSince1970
+    let previous = defaults.object(forKey: pendingKey) as? Double ?? 0
+    guard now - previous > 10 else { return }
+    defaults.set(now, forKey: pendingKey)
+
     Task {
+        defer {
+            if defaults.double(forKey: pendingKey) == now {
+                defaults.removeObject(forKey: pendingKey)
+            }
+        }
         try? await Task.sleep(nanoseconds: 500_000_000)
         await relaunchMultitaskApp(bundleId: bundleId, dataUUID: dataUUID)
     }
