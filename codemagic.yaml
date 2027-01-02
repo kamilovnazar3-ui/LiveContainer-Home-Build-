@@ -224,12 +224,15 @@ workflows:
           grep -Fq '_isMaximized = [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];' "$SOURCE_DIR/LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m"
           RELAUNCH_SOURCE="$SOURCE_DIR/LiveContainerSwiftUI/MultitaskSupport/MultitaskAppWindow.swift"
           OBJC_RELAUNCH_SOURCE="$SOURCE_DIR/LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m"
-          # Preserve the upstream Swift relaunch manager and both original call sites.
-          grep -Fq 'class MultitaskRelaunchManager: NSObject' "$RELAUNCH_SOURCE"
-          grep -Fq 'MultitaskRelaunchManager.scheduleRelaunchIfNeeded(bundleId: appInfo.bundleId, dataUUID: appInfo.dataUUID, isManualTermination: false)' "$RELAUNCH_SOURCE"
-          grep -Fq '[MultitaskRelaunchManager scheduleRelaunchIfNeededWithBundleId:self.appSceneVC.bundleId dataUUID:self.dataUUID isManualTermination:isManual];' "$OBJC_RELAUNCH_SOURCE"
-          ! grep -q 'LCScheduleMultitaskRelaunch' "$RELAUNCH_SOURCE"
-          ! grep -q 'LCScheduleMultitaskRelaunch' "$OBJC_RELAUNCH_SOURCE"
+          # The relaunch path must not use an NSObject metaclass or Swift static storage.
+          grep -Fq 'scheduleMultitaskRelaunch(bundleId: appInfo.bundleId, dataUUID: appInfo.dataUUID, isManualTermination: false)' "$RELAUNCH_SOURCE"
+          grep -Fq '@_cdecl("LCScheduleMultitaskRelaunch")' "$RELAUNCH_SOURCE"
+          grep -Fq 'scheduleMultitaskRelaunch(' "$RELAUNCH_SOURCE"
+          ! grep -q 'MultitaskRelaunchManager' "$RELAUNCH_SOURCE"
+          ! grep -q 'pendingKeys\|pendingLock\|dispatch_once' "$RELAUNCH_SOURCE"
+          grep -Fq 'extern void LCScheduleMultitaskRelaunch(const char *bundleId, const char *dataUUID, int32_t isManualTermination);' "$OBJC_RELAUNCH_SOURCE"
+          grep -Fq 'LCScheduleMultitaskRelaunch(self.appSceneVC.bundleId.UTF8String, self.dataUUID.UTF8String, isManual ? 1 : 0);' "$OBJC_RELAUNCH_SOURCE"
+          ! grep -q 'MultitaskRelaunchManager' "$OBJC_RELAUNCH_SOURCE"
           # Background audio/PiP experiments must not be injected by the patch set.
           ! grep -q "StrataKeepAliveStart" "$SOURCE_DIR/LiveContainer/LCBootstrap.m"
           ! grep -q "LCPiPGuestBackgroundAudioKeepAliveStart" "$SOURCE_DIR/LiveContainer/LCBootstrap.m"
@@ -264,6 +267,7 @@ workflows:
             'LiveContainerSwiftUI/MultitaskSupport/AppSceneViewController.m' \
             'LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.h' \
             'LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m' \
+            'LiveContainerSwiftUI/MultitaskSupport/MultitaskAppWindow.swift' \
             'LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift' \
             'LiveContainerSwiftUI/MultitaskSupport/StrataGuestAcknowledgement.h' \
             'LiveContainerSwiftUI/Utilities/LCDisplayPreferences.swift' \
