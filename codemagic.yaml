@@ -233,6 +233,11 @@ workflows:
           grep -Fq 'extern void LCScheduleMultitaskRelaunch(const char *bundleId, const char *dataUUID, int32_t isManualTermination);' "$OBJC_RELAUNCH_SOURCE"
           grep -Fq 'LCScheduleMultitaskRelaunch(self.appSceneVC.bundleId.UTF8String, self.dataUUID.UTF8String, isManual ? 1 : 0);' "$OBJC_RELAUNCH_SOURCE"
           ! grep -q 'MultitaskRelaunchManager' "$OBJC_RELAUNCH_SOURCE"
+          # Ensure no other Swift/Objective-C source reintroduces the old class.
+          if grep -R -n -E --include='*.swift' --include='*.m' --include='*.mm' --include='*.h' 'MultitaskRelaunchManager' "$SOURCE_DIR/LiveContainerSwiftUI"; then
+            echo "Stale MultitaskRelaunchManager reference remains in source tree."
+            exit 1
+          fi
           # Background audio/PiP experiments must not be injected by the patch set.
           ! grep -q "StrataKeepAliveStart" "$SOURCE_DIR/LiveContainer/LCBootstrap.m"
           ! grep -q "LCPiPGuestBackgroundAudioKeepAliveStart" "$SOURCE_DIR/LiveContainer/LCBootstrap.m"
@@ -330,6 +335,17 @@ workflows:
             -destination 'generic/platform=iOS' \
             SWIFT_VERSION=5.0 \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$OUTPUT_DIR/build-xcodebuild.log" | xcbeautify
+
+      - name: Verify relaunch manager is absent from compiled framework
+        script: |
+          set -euo pipefail
+          FRAMEWORK_BIN="$CM_BUILD_DIR/output/archive.xcarchive/Products/Applications/LiveContainer.app/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI"
+          test -s "$FRAMEWORK_BIN"
+          if xcrun nm -a "$FRAMEWORK_BIN" | grep -F 'MultitaskRelaunchManager'; then
+            echo "FAIL: stale MultitaskRelaunchManager symbols are present in the compiled framework."
+            exit 1
+          fi
+          echo "PASS: compiled LiveContainerSwiftUI contains no MultitaskRelaunchManager symbols."
 
       - name: Embed StikJIT in the helper extension
         script: |
