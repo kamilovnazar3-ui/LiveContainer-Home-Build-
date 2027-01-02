@@ -1329,4 +1329,104 @@ replace_once(
     "remove duplicate host-side recognizer installation"
 )
 
+
+
+# Avoid Objective-C class initialization and Swift static-property dispatch_once
+# in the relaunch path. The old @objcMembers NSObject class had lazily initialized
+# static Set/NSLock storage; crashes show recursive dispatch_once while resolving
+# its metaclass. Keep the behavior in plain module-level functions with no
+# static stored state, and bridge the Objective-C caller through a C ABI thunk.
+relaunch_swift = root / "LiveContainerSwiftUI/MultitaskSupport/MultitaskAppWindow.swift"
+relaunch_objc = root / "LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.m"
+
+swift_source = relaunch_swift.read_text()
+old_swift_call = "MultitaskRelaunchManager.scheduleRelaunchIfNeeded(bundleId: appInfo.bundleId, dataUUID: appInfo.dataUUID, isManualTermination: false)"
+if swift_source.count(old_swift_call) != 1:
+    raise SystemExit(f"Swift relaunch call: expected exactly one occurrence, found {swift_source.count(old_swift_call)}")
+swift_source = swift_source.replace(
+    old_swift_call,
+    "scheduleMultitaskRelaunch(bundleId: appInfo.bundleId, dataUUID: appInfo.dataUUID, isManualTermination: false)",
+    1
+)
+
+start_token = "@objcMembers\nclass MultitaskRelaunchManager: NSObject {"
+if swift_source.count(start_token) != 1:
+    raise SystemExit("Expected original MultitaskRelaunchManager class exactly once")
+start = swift_source.index(start_token)
+# Replace through the end of the manager class; it is the final declaration in this source file.
+replacement = r'''private func scheduleMultitaskRelaunch(bundleId: String, dataUUID: String, isManualTermination: Bool) {
+    let defaults = LCUtils.appGroupUserDefault
+    let multitaskMode = MultitaskMode(rawValue: defaults.integer(forKey: "LCMultitaskMode")) ?? .virtualWindow
+    guard defaults.bool(forKey: "LCSkipTerminatedScreen"),
+          defaults.bool(forKey: "LCRestartTerminatedApp"),
+          multitaskMode == .virtualWindow,
+          !isManualTermination else { return }
+
+    Task {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        await relaunchMultitaskApp(bundleId: bundleId, dataUUID: dataUUID)
+    }
+}
+
+private func relaunchMultitaskApp(bundleId: String, dataUUID: String) async {
+    guard let appModel = await MainActor.run(body: { lookupMultitaskAppModel(bundleId: bundleId) }),
+          appModel.appInfo.lastLaunched.distance(to: .now) > 2
+    else {
+        return
+    }
+
+    do {
+        try await appModel.runApp(multitask: true, containerFolderName: dataUUID)
+    } catch {
+        print("Failed to restart \(bundleId): \(error)")
+    }
+}
+
+@MainActor
+private func lookupMultitaskAppModel(bundleId: String) -> LCAppModel? {
+    let sharedModel = DataManager.shared.model
+    if let app = sharedModel.apps.first(where: { $0.appInfo.relativeBundlePath == bundleId }) {
+        return app
+    }
+    return sharedModel.hiddenApps.first(where: { $0.appInfo.relativeBundlePath == bundleId })
+}
+
+@_cdecl("LCScheduleMultitaskRelaunch")
+public func lc_scheduleMultitaskRelaunch(
+    _ bundleId: UnsafePointer<CChar>?,
+    _ dataUUID: UnsafePointer<CChar>?,
+    _ isManualTermination: Int32
+) {
+    guard let bundleId, let dataUUID else { return }
+    scheduleMultitaskRelaunch(
+        bundleId: String(cString: bundleId),
+        dataUUID: String(cString: dataUUID),
+        isManualTermination: isManualTermination != 0
+    )
+}
+'''
+swift_source = swift_source[:start] + replacement
+relaunch_swift.write_text(swift_source)
+print("Patched relaunch manager to stateless Swift functions + C ABI bridge")
+
+objc_source = relaunch_objc.read_text()
+old_objc_call = "[MultitaskRelaunchManager scheduleRelaunchIfNeededWithBundleId:self.appSceneVC.bundleId dataUUID:self.dataUUID isManualTermination:isManual];"
+if objc_source.count(old_objc_call) != 1:
+    raise SystemExit(f"Objective-C relaunch call: expected exactly one occurrence, found {objc_source.count(old_objc_call)}")
+objc_source = objc_source.replace(
+    old_objc_call,
+    "LCScheduleMultitaskRelaunch(self.appSceneVC.bundleId.UTF8String, self.dataUUID.UTF8String, isManual ? 1 : 0);",
+    1
+)
+import_marker = '#import "utils.h"'
+if objc_source.count(import_marker) != 1:
+    raise SystemExit("Objective-C import insertion point not unique")
+objc_source = objc_source.replace(
+    import_marker,
+    import_marker + '\n\n#include <stdint.h>\nextern void LCScheduleMultitaskRelaunch(const char *bundleId, const char *dataUUID, int32_t isManualTermination);',
+    1
+)
+relaunch_objc.write_text(objc_source)
+print("Patched Objective-C relaunch caller to use C ABI bridge")
+
 print("Three-finger input now routes guest UIWindow → Darwin relay → existing host switcher.")
